@@ -6,7 +6,7 @@ import 'entry.dart';
 import 'investment.dart';
 import 'wallet.dart';
 
-/// Complete, self-contained MoneyTracker backup snapshot for Google Drive
+/// Complete, self-contained H-AssetFlow backup snapshot for Google Drive
 /// (`appDataFolder`) and offline JSON Export/Import.
 @immutable
 class CloudBackupPayload {
@@ -60,11 +60,16 @@ class CloudBackupPayload {
     return jsonEncode(map);
   }
 
-  /// Parses v2 (legacy), v3, or v4 MoneyTracker JSON backups cleanly.
+  /// Parses v2 (legacy), v3, or v4 H-AssetFlow / MoneyTracker JSON backups cleanly.
   factory CloudBackupPayload.fromBackupJson(Map<String, dynamic> map) {
     final appTag = map['app']?.toString();
-    if (appTag != null && appTag.isNotEmpty && appTag != backupAppId) {
-      throw const FormatException('This is not a Money Tracker backup file.');
+    if (appTag != null &&
+        appTag.isNotEmpty &&
+        appTag != backupAppId &&
+        appTag != 'h_assetflow') {
+      throw const FormatException(
+        'This is not a valid H-AssetFlow backup file.',
+      );
     }
 
     final hasSection = map['entries'] is List ||
@@ -72,7 +77,9 @@ class CloudBackupPayload {
         map['investments'] is List ||
         map['wallets'] is List;
     if (!hasSection) {
-      throw const FormatException('This is not a Money Tracker backup file.');
+      throw const FormatException(
+        'This is not a valid H-AssetFlow backup file.',
+      );
     }
 
     final rawCategories = map['categories'] as List<dynamic>? ?? const [];
@@ -146,7 +153,9 @@ class CloudBackupPayload {
   factory CloudBackupPayload.fromJsonString(String raw) {
     final decoded = jsonDecode(raw);
     if (decoded is! Map) {
-      throw const FormatException('This is not a Money Tracker backup file.');
+      throw const FormatException(
+        'This is not a valid H-AssetFlow backup file.',
+      );
     }
     return CloudBackupPayload.fromBackupJson(
       Map<String, dynamic>.from(decoded),

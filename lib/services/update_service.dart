@@ -23,7 +23,7 @@ class AppUpdateInfo {
   final String releasePageUrl;
 }
 
-/// Checks GitHub Releases for newer builds of Money Tracker and renders clean release notes.
+/// Checks GitHub Releases for newer builds of H-AssetFlow and renders clean release notes.
 class UpdateService {
   static const String _repoOwner = 'naimurhamim';
   static const String _repoName = 'income-timeline-tracker-app';

@@ -217,7 +217,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           photoUrl: account.photoUrl,
                           name: account.isSignedIn
                               ? account.displayName
-                              : 'Money Tracker',
+                              : 'H-AssetFlow',
                         ),
                         const SizedBox(width: AppSpacing.md),
                         Expanded(
@@ -227,7 +227,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               Text(
                                 account.isSignedIn
                                     ? account.displayName
-                                    : 'Money Tracker',
+                                    : 'H-AssetFlow',
                                 style: theme.textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -764,7 +764,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       children: [
                         _AboutInfoRow(
                           icon: Icons.info_outline_rounded,
-                          title: 'Money Tracker',
+                          title: 'H-AssetFlow',
                           subtitle: 'Version $_appVersion',
                         ),
                         const Divider(height: 1),

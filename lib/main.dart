@@ -57,7 +57,7 @@ class MoneyTrackerApp extends StatelessWidget {
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, _) {
           return MaterialApp(
-            title: 'Money Tracker',
+            title: 'H-AssetFlow',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
@@ -272,7 +272,7 @@ class _AppInitializerState extends State<AppInitializer>
                 const AppLogoMark(size: 88),
                 const SizedBox(height: 20),
                 Text(
-                  'Money Tracker',
+                  'H-AssetFlow',
                   style: theme.textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.4,
@@ -280,7 +280,7 @@ class _AppInitializerState extends State<AppInitializer>
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Track your income & principal wealth',
+                  'Assets, income timeline & ready cash',
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 24),

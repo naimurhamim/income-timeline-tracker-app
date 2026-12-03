@@ -49,13 +49,13 @@ class BackupService {
           .replaceAll(':', '-')
           .split('.')
           .first;
-      final file = File('${dir.path}/money_tracker_export_$timestamp.json');
+      final file = File('${dir.path}/h_assetflow_export_$timestamp.json');
       await file.writeAsString(payload.toJsonString(pretty: true));
 
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path)],
-          text: 'Money Tracker data backup',
+          text: 'H-AssetFlow data backup',
         ),
       );
 
@@ -66,7 +66,7 @@ class BackupService {
     }
   }
 
-  /// Opens the file picker and parses a v2 or v3 MoneyTracker JSON backup.
+  /// Opens the file picker and parses a MoneyTracker / H-AssetFlow JSON backup.
   /// Returns `null` if cancelled by the user.
   Future<CloudBackupPayload?> pickBackupFile() async {
     final result = await FilePicker.pickFiles(

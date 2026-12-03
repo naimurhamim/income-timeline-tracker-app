@@ -79,6 +79,6 @@ void main() {
     DataStore.init(_InMemoryTestRepository());
 
     await tester.pumpWidget(const MoneyTrackerApp());
-    expect(find.text('Money Tracker'), findsOneWidget);
+    expect(find.text('H-AssetFlow'), findsOneWidget);
   });
 }

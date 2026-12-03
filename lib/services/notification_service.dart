@@ -33,7 +33,7 @@ class NotificationService {
   static const String _updateChannelId = 'money_tracker_updates_v1';
   static const String _updateChannelName = 'App Updates';
   static const String _updateChannelDescription =
-      'One-time alerts when a newer Money Tracker version is available';
+      'One-time alerts when a newer H-AssetFlow version is available';
   static const String _prefHourKey = 'notif_reminder_hour_v1';
   static const String _prefMinuteKey = 'notif_reminder_minute_v1';
   static const int _updateNotificationId = 999001;
@@ -750,7 +750,7 @@ class NotificationService {
     try {
       await _plugin.show(
         _testInstantId,
-        'Money Tracker Reminder Active',
+        'H-AssetFlow Reminder Active',
         'Immediate alert working! A 10-second scheduled background alarm has also been queued.',
         _notificationDetails(),
       );
@@ -798,7 +798,7 @@ class NotificationService {
       );
       await _plugin.show(
         _updateNotificationId,
-        'Money Tracker v$latestVersion Available',
+        'H-AssetFlow v$latestVersion Available',
         'Tap to open Settings -> Check for Updates and download.',
         details,
         payload: updatePayload,

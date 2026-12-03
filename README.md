@@ -1,56 +1,58 @@
-```text
-  ███╗   ███╗ ██████╗ ███╗   ██╗███████╗██╗   ██╗
-  ████╗ ████║██╔═══██╗████╗  ██║██╔════╝╚██╗ ██╔╝
-  ██╔████╔██║██║   ██║██╔██╗ ██║█████╗   ╚████╔╝ 
-  ██║╚██╔╝██║██║   ██║██║╚██╗██║██╔══╝    ╚██╔╝  
-  ██║ ╚═╝ ██║╚██████╔╝██║ ╚████║███████╗   ██║   
-  ╚═╝     ╚═╝ ╚═════╝ ╚═╝  ╚═══╝╚══════╝   ╚═╝   
-  ████████╗██████╗  █████╗  ██████╗██╗  ██╗███████╗██████╗ 
-  ╚══██╔══╝██╔══██╗██╔══██╗██╔════╝██║ ██╔╝██╔════╝██╔══██╗
-     ██║   ██████╔╝███████║██║     █████╔╝ █████╗  ██████╔╝
-     ██║   ██╔══██╗██╔══██║██║     ██╔═██╗ ██╔══╝  ██╔══██╗
-     ██║   ██║  ██║██║  ██║╚██████╗██║  ██╗███████╗██║  ██║
-     ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
-```
+<div align="center">
 
-# 💰 Money Tracker - Income Timeline Manager
+<img src="assets/images/app_icon.png" alt="H-AssetFlow Logo" width="110" height="110" style="border-radius: 24px;" />
 
-### *A Smart, Secure, and Elegant Income Tracking Solution built with Flutter*
+# H-AssetFlow
 
-> **A beautifully designed mobile application to forecast, track, and manage your upcoming and received income.**
-> Featuring recurring projections, local database management, robust security via PIN, and a dynamic dashboard for complete financial visibility!
+### *Personal Assets, Income Timeline & Liquid Cash — Private & Offline-First*
 
-[![Made by](https://img.shields.io/badge/Made%20by-Naimur%20Rashid-0e76a8?style=flat-square)](https://github.com/naimurhamim)
-[![Year](https://img.shields.io/badge/Year-2026-0e76a8?style=flat-square)](#)
+> **Track upcoming & received income, principal investments with maturity alerts, and ready-to-spend cash accounts in one Obsidian-Mint & Cream-Forest glassmorphic workspace.**
+
+[![Made by](https://img.shields.io/badge/Made%20by-Naimur%20Rashid-14452F?style=flat-square)](https://github.com/naimurhamim)
+[![Version](https://img.shields.io/badge/Version-3.1.0-2EBD73?style=flat-square)](https://github.com/naimurhamim/income-timeline-tracker-app/releases/latest)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](#)
-[![Dart](https://img.shields.io/badge/Dart-3.0+-blue?style=flat-square)](#)
-[![Framework](https://img.shields.io/badge/Framework-Flutter-02569B?style=flat-square)](#)
+[![Dart](https://img.shields.io/badge/Dart-3.0+-0175C2?style=flat-square)](#)
+[![Flutter](https://img.shields.io/badge/Flutter-Stable-02569B?style=flat-square)](#)
 
 <br/>
 
-[![Download APK](https://img.shields.io/badge/Download-APK-2ea44f?style=for-the-badge&logo=android)](https://github.com/naimurhamim/income-timeline-tracker-app/releases/latest)
+[![Download APK](https://img.shields.io/badge/Download-H--AssetFlow%20APK-14452F?style=for-the-badge&logo=android)](https://github.com/naimurhamim/income-timeline-tracker-app/releases/latest)
+
+</div>
 
 ---
 
 ## 📌 Project Overview
 
-Money Tracker is a feature-rich financial application focused exclusively on tracking **Income**. It allows users to manage fixed deposits, savings, DPS, bonds, and other recurring or one-time income sources. 
+**H-AssetFlow** is a privacy-first personal wealth and income timeline application built with Flutter — designed for people who don't want the friction of logging every daily coffee expense, yet still want total clarity over **where their wealth sits** and **when returns are arriving**.
 
-The system provides a clear timeline of upcoming receivables, automatically projecting future dates for recurring entries (Monthly, Quarterly, Half-Yearly, Yearly) up to a defined expiry date. With local persistence, no data ever leaves the user's device, ensuring maximum privacy and security.
+1. **Income Timeline (`Entries`):** Forecast upcoming interest, dividends, salary, rent, or custom income streams across a clean timeline with smart recurring projections (`Monthly`, `Quarterly`, `Half-Yearly`, `Yearly`).
+2. **Assets Hub (`Investments` + `Cash`):** Manage principal investments (`FD`, `Savings`, `Gold`, `Pension`, `DPS`, `Bond`, `Property`, `Stock`, or custom types) with optional **Validity / Maturity Dates**, alongside ready cash accounts (`Bank`, `bKash`, `Nagad`, `Rocket`, `Cash`, `Card`, or custom) with instant `+/-` calculator balance updates.
+3. **Private Local-First Storage + Silent Google Drive Sync:** Data always lives in on-device SQLite (`money_tracker.db`), with optional one-click backup and hidden startup reconciliation inside your own private Google Drive (`appDataFolder`) — plus portable JSON Export / Merge / Replace.
 
-**Core Objectives:**
-- Provide a clear, timeline-based forecast of expected income (Next 3 months, Yearly, etc.).
-- Ensure a premium, butter-smooth UI/UX using `flutter_animate` and glassmorphism design principles.
-- Deliver cross-platform support (Android).
-- Keep data 100% offline and secure with local SQLite and PIN lock authentication.
+---
+
+## ✨ Key Features
+
+| Feature | Description |
+|---|---|
+| 💎 **Unified Assets Hub** | View **Total Assets (`Investments + Cash`)** across Dashboard, Assets, and Summary, with interactive allocation donuts and type filters. |
+| 🧮 **One-Tap `+/-` Cash Balances** | Adjust liquid balances (`Bank`, `bKash`, `Nagad`, `Cash`) using the built-in calculator keyboard with confirmation dialog — zero daily expense clutter. |
+| ⏳ **Investment Maturity Reminders** | Add optional **Validity / Maturity Dates** with status badges (`Valid till`, `Matures in Xd`, `Matures today`, `Matured`) and automatic **30d / 7d / maturity-day** alerts. |
+| 🔄 **Smart Recurring Timeline** | Clamped month-end recurring dates (`Jan 31 → Feb 28/29`), 3-month & yearly forecasts, and swipe actions to **Mark Received**, **Edit**, or **Delete**. |
+| 🔔 **Reliable Custom Alarms** | Customize your exact reminder time for both upcoming income (7d, 3d, due day) and investment maturity alerts, with in-app bell badges. |
+| ☁️ **Hidden Google Drive Sync & JSON** | Existing signed-in users reconcile silently on startup; new users keep 100% local privacy with an optional non-intrusive backup reminder and offline `.json` export/import. |
+| 🚀 **Built-in Release Auto-Updater** | Automatically checks GitHub Releases on launch, notifies with a popup & Settings badge, previews **What's New**, and opens direct APK download. |
+| 🔒 **PIN & Biometric Auto-Lock** | Protects financial records with 4-digit PIN + fingerprint unlock, automatically re-locking when returning from the background. |
+| 🎨 **Obsidian-Mint & Cream-Forest UI** | Adaptive Light & Dark glassmorphism themes, smooth `flutter_animate` transitions, and multi-currency formatting (`BDT`, `USD`, `EUR`, `GBP`, `INR`, `SAR`, `AED`). |
 
 ---
 
 ## 🎬 App Walkthrough & Screenshots
 
-### 🔐 Step 1 — Secure Your Data with PIN Lock
+### 🔐 PIN & Biometric App Lock
 
-When opening the app for the first time, you can set up a **4-digit PIN lock** from Settings. Once enabled, every time you launch the app, you'll be greeted with a beautiful lock screen. The app also supports **fingerprint authentication** for quick access.
+Enable a **4-digit PIN** and optional **Fingerprint** lock from Settings. H-AssetFlow automatically locks when placed in the background so sensitive balances stay protected.
 
 | PIN Lock Screen | Security Settings |
 |---|---|
@@ -58,9 +60,9 @@ When opening the app for the first time, you can set up a **4-digit PIN lock** f
 
 ---
 
-### 🏠 Step 2 — Your Dashboard at a Glance
+### 🏠 Dashboard & Monthly Cashflow
 
-The **Dashboard** is your home screen. It shows you everything you need at a glance — how much income is expected **this month**, how much you've already **received**, and your **next upcoming** entry with a countdown timer. The dashboard supports both **Light** and **Dark** themes for comfortable viewing.
+See **Total Assets (`Invested + Cash`)**, **This Month** expected vs **Received** totals, next upcoming countdown, and unified notification bell alerts in Light and Dark themes.
 
 | Dashboard (Light Mode) | Dashboard (Dark Mode) |
 |---|---|
@@ -68,9 +70,9 @@ The **Dashboard** is your home screen. It shows you everything you need at a gla
 
 ---
 
-### ➕ Step 3 — Add a New Income Entry
+### ➕ Add Entries & Smart Recurrence
 
-Tap the **"+"** floating button to add a new income entry. Fill in the **title**, **amount**, **expected date**, and select a **category** (FD, DPS, Savings, Bond, Insurance). You can set the **priority** level and enable **recurring** mode — choose from Monthly, Quarterly, Half Yearly, or Yearly. Optionally, set an **expiry date** to stop recurring after a certain date.
+Create one-time or recurring receivables (`Monthly`, `Quarterly`, `Half-Yearly`, `Yearly`) with optional expiry dates and priority tags.
 
 | Add Entry — Top Section | Add Entry — Bottom Section |
 |---|---|
@@ -78,21 +80,19 @@ Tap the **"+"** floating button to add a new income entry. Fill in the **title**
 
 ---
 
-### 📋 Step 4 — Browse All Entries
+### 📋 Income Timeline (`Upcoming` & `Received`)
 
-The **Entries** screen shows all your income entries organized in two tabs: **Upcoming** (pending income) and **Received** (income you've already collected). At the top, you'll see quick stats including **Est. Yearly Amount**, **Est. Next 3 Months**, and **Est. Monthly Avg**. A **total badge** at the top of the list shows the combined count and amount.
+Swipe right to **Mark Received**, or swipe left to **Edit** or **Delete**. Dashboard and Summary calculations remain accurate even while filtering or searching entries.
 
 | Upcoming Entries | Received Entries |
 |---|---|
 | ![Upcoming](assets/Screenshots/entries_upcoming.jpg) | ![Received](assets/Screenshots/entries_received.jpg) |
 
-> 💡 **Tip:** Swipe right on any entry to quickly **Mark as Received**. Swipe left to **Edit** or **Delete** it!
-
 ---
 
-### 📊 Step 5 — Analyze Your Income
+### 📊 Yearly Summary & Analytics
 
-The **Summary** screen gives you a yearly overview of your finances. It breaks down your income **by category** with visual progress bars showing each category's percentage. Below that, the **Monthly Breakdown** shows exactly how much income is expected in each month — split between upcoming and already received amounts.
+Track yearly projected vs received totals, **Assets Overview (Invested + Cash)**, category share donuts, and accurate monthly breakdowns based on collected dates.
 
 | Summary & Analytics |
 |---|
@@ -100,9 +100,9 @@ The **Summary** screen gives you a yearly overview of your finances. It breaks d
 
 ---
 
-### ⚙️ Step 6 — Customize Your Settings
+### ⚙️ Settings, Backups & Auto-Updates
 
-The **Settings** screen lets you personalize the app to your liking. Toggle **Dark Mode**, change the **Currency** (BDT, USD, EUR, etc.), manage **App Lock** & **Fingerprint**, and add or manage **Categories**. The About section shows the app version and privacy information — all data stays on your device.
+Configure custom alert times, switch Light/Dark themes and currencies, manage categories, run Google Drive or JSON backups, and check GitHub releases directly inside Settings.
 
 | Settings (Top) | Settings (Bottom) |
 |---|---|
@@ -110,29 +110,16 @@ The **Settings** screen lets you personalize the app to your liking. Toggle **Da
 
 ---
 
-## ✨ Features
-
-| Feature | Description |
-|---|---|
-| 🔄 **Smart Recurring Projections** | Automatically calculates future dates and totals for recurring income until a set expiry date. |
-| 📊 **Dynamic Analytics** | Provides estimated yearly totals, next 3 months projections, and categorical breakdowns. |
-| 🔒 **PIN Lock Security** | Secures financial data with a custom in-app PIN lock system with fingerprint support. |
-| 🔔 **Local Notifications** | Sends automated background reminders (7 days before, 3 days before, and on the exact day) for upcoming income. |
-| 🎨 **Premium UI & Dark Mode** | Built with an aesthetically pleasing gradient-rich design, smooth bouncy tap interactions, and seamless dark mode support. |
-| 💱 **Multi-Currency Support** | Switch between BDT, USD, EUR, and more globally used currencies seamlessly. |
-
----
-
 ## 🛠️ Tech Stack
 
 | Component | Technology |
 |---|---|
-| **Framework** | Flutter |
-| **Language** | Dart |
-| **State Management** | Provider |
-| **Local Database** | SQLite (`sqflite`) |
-| **Animations** | `flutter_animate`, Custom Route Transitions |
-| **Local Notifications** | `flutter_local_notifications` |
+| **Framework & Language** | Flutter & Dart (SDK `^3.11.4`) |
+| **State Management** | `provider` |
+| **Local Storage** | SQLite (`sqflite` + `sqflite_common_ffi`, schema v6) |
+| **Cloud Sync** | Private Google Drive `appDataFolder` REST v3 (`google_sign_in`, `http`) |
+| **Notifications & Security** | `flutter_local_notifications`, `timezone`, `local_auth` |
+| **Charts & Motion** | `flutter_animate`, `flutter_slidable`, Custom Canvas Charts |
 
 ---
 
@@ -140,47 +127,50 @@ The **Settings** screen lets you personalize the app to your liking. Toggle **Da
 
 ### 1. Prerequisites
 - Flutter SDK (stable channel)
-- Dart SDK
 - Android Studio / VS Code
 
-### 2. Installation
+### 2. Installation & Testing
 ```powershell
 # Clone the repository
 git clone https://github.com/naimurhamim/income-timeline-tracker-app.git
 cd income-timeline-tracker-app
 
-# Get dependencies
+# Install dependencies
 flutter pub get
 
-# Run the app
+# Analyze & run tests
+flutter analyze
+flutter test
+
+# Run in debug mode
 flutter run
 ```
 
 ### 3. Building for Production
 ```powershell
-# Build Android APK
 flutter build apk --release
 ```
 
 ---
 
 ## 📁 Repository Structure
+
 ```text
-MoneyTracker/
-│
-├── android/                # Android native project files
-├── assets/                 # Images, Fonts, Icons, Screenshots
-├── lib/                    # Source Code
-│   ├── database/           # SQLite database helpers and migrations
-│   ├── models/             # Data classes (Entry, Category)
-│   ├── providers/          # State management (EntryProvider, ThemeProvider, etc.)
-│   ├── screens/            # UI Screens (Dashboard, Entries, Summary, Settings)
-│   ├── services/           # Background services (Notifications, Auth)
-│   ├── theme/              # Colors, TextStyles, Dark/Light mode definitions
-│   └── widgets/            # Reusable UI components (Cards, Tiles, Animations)
-│
-├── pubspec.yaml            # Flutter dependencies and assets configuration
-└── README.md               # Project documentation
+H-AssetFlow/
+├── android/                          # Android native config & Gradle build
+├── assets/                           # Custom Obsidian-Mint logo, images & screenshots
+├── lib/
+│   ├── data/                         # Repository interfaces & deduplicating merge logic
+│   ├── database/                     # Local SQLite database (v6) & migrations
+│   ├── models/                       # Entry, Category, Investment, Wallet, BackupPayload (v4)
+│   ├── providers/                    # Account, Entry, Investment, Wallet, Update, Notification
+│   ├── screens/                      # Dashboard, Entries, Assets Hub, Summary, Settings, Lock
+│   ├── services/                     # Google Drive REST sync, Notifications, Auth, Update, JSON
+│   ├── theme/                        # Obsidian-Mint & Cream-Forest colors & glass tokens
+│   └── widgets/                      # Calculator keyboard, glass surfaces, charts & tiles
+├── test/                             # Unit & widget tests (investment, backup, update, app)
+├── pubspec.yaml                      # H-AssetFlow v3.1.0+10 configuration
+└── README.md                         # Project documentation
 ```
 
 ---
@@ -193,4 +183,4 @@ MoneyTracker/
 - 🐙 **GitHub:** [@naimurhamim](https://github.com/naimurhamim)
 
 ---
-*Built as a showcase for Advanced Mobile App Development, combining clean architecture, premium UI/UX, and robust local data management.*
+*Built with clean offline-first architecture, thoughtful UX, and personal finance privacy at heart.*

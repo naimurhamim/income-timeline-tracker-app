@@ -180,7 +180,7 @@ class _HomeShellState extends State<HomeShell> {
               ),
               const SizedBox(height: AppSpacing.md),
               Text(
-                "A new update for Money Tracker is ready. Open Settings -> Check for Updates to see what's new and download.",
+                "A new update for H-AssetFlow is ready. Open Settings -> Check for Updates to see what's new and download.",
                 style: textTheme.bodyMedium?.copyWith(color: g.textSecondary),
               ),
             ],

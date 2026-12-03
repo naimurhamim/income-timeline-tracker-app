@@ -76,7 +76,7 @@ class AccountProvider extends ChangeNotifier {
       (_profile?.displayName != null &&
               _profile!.displayName!.trim().isNotEmpty)
           ? _profile!.displayName!.trim()
-          : 'Money Tracker';
+          : 'H-AssetFlow';
   String get email => _profile?.email ?? '';
   String? get photoUrl => _profile?.photoUrl;
   DateTime? get lastSyncedAt => _profile?.lastSyncedAt;

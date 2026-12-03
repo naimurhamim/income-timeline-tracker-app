@@ -97,7 +97,7 @@ class _LockScreenState extends State<LockScreen>
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF1B3A4B), Color(0xFF2D5F4F)],
+            colors: [Color(0xFF0B1A12), Color(0xFF14452F)],
           ),
         ),
         child: SafeArea(
@@ -127,7 +127,7 @@ class _LockScreenState extends State<LockScreen>
               ),
               const SizedBox(height: 16),
               const Text(
-                'MoneyTracker',
+                'H-AssetFlow',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 24,

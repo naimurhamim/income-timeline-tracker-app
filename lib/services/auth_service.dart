@@ -55,7 +55,7 @@ class AuthService extends ChangeNotifier {
     _biometricInProgress = true;
     try {
       final result = await _localAuth.authenticate(
-        localizedReason: 'Use your fingerprint to unlock MoneyTracker',
+        localizedReason: 'Use your fingerprint to unlock H-AssetFlow',
         options: const AuthenticationOptions(
           biometricOnly: true,
           stickyAuth: true,

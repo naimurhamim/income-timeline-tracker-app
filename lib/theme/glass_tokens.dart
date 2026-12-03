@@ -33,7 +33,7 @@ abstract final class AppLayout {
   static const double navClearance = 108;
 }
 
-/// Semantic color + glassmorphism tokens tailored to MoneyTracker's palette.
+/// Semantic color + glassmorphism tokens tailored to H-AssetFlow's palette.
 @immutable
 class GlassTokens extends ThemeExtension<GlassTokens> {
   const GlassTokens({
@@ -262,7 +262,7 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
   }
 }
 
-/// Shorthand accessor for MoneyTracker glassmorphism tokens.
+/// Shorthand accessor for H-AssetFlow glassmorphism tokens.
 extension GlassTokensContext on BuildContext {
   GlassTokens get glass =>
       Theme.of(this).extension<GlassTokens>() ?? GlassTokens.light;

@@ -71,7 +71,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final displayName = accountProvider.isSignedIn &&
             accountProvider.displayName.trim().isNotEmpty
         ? accountProvider.displayName.trim()
-        : 'Money Tracker';
+        : 'H-AssetFlow';
 
     final upcomingAll = entryProvider.upcomingEntries;
     final upcomingTypes = <String>{
