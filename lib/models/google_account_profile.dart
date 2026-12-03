@@ -10,7 +10,6 @@ class GoogleAccountProfile {
     this.photoUrl,
     this.driveFileId,
     this.lastSyncedAt,
-    this.migratedFromFirebase = false,
   });
 
   final String id;
@@ -19,7 +18,6 @@ class GoogleAccountProfile {
   final String? photoUrl;
   final String? driveFileId;
   final DateTime? lastSyncedAt;
-  final bool migratedFromFirebase;
 
   GoogleAccountProfile copyWith({
     String? id,
@@ -28,7 +26,6 @@ class GoogleAccountProfile {
     String? photoUrl,
     String? driveFileId,
     DateTime? lastSyncedAt,
-    bool? migratedFromFirebase,
     bool clearLastSyncedAt = false,
   }) {
     return GoogleAccountProfile(
@@ -39,8 +36,6 @@ class GoogleAccountProfile {
       driveFileId: driveFileId ?? this.driveFileId,
       lastSyncedAt:
           clearLastSyncedAt ? null : (lastSyncedAt ?? this.lastSyncedAt),
-      migratedFromFirebase:
-          migratedFromFirebase ?? this.migratedFromFirebase,
     );
   }
 
@@ -51,7 +46,6 @@ class GoogleAccountProfile {
         'photoUrl': photoUrl,
         'driveFileId': driveFileId,
         'lastSyncedAt': lastSyncedAt?.toIso8601String(),
-        'migratedFromFirebase': migratedFromFirebase,
       };
 
   factory GoogleAccountProfile.fromJson(Map<String, dynamic> json) {
@@ -62,7 +56,6 @@ class GoogleAccountProfile {
       photoUrl: json['photoUrl']?.toString(),
       driveFileId: json['driveFileId']?.toString(),
       lastSyncedAt: DateTime.tryParse(json['lastSyncedAt']?.toString() ?? ''),
-      migratedFromFirebase: json['migratedFromFirebase'] == true,
     );
   }
 }

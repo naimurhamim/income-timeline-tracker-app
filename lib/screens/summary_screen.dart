@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../providers/investment_provider.dart';
+import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/finance_charts.dart';
@@ -34,6 +35,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
     );
     final entryProvider = context.watch<EntryProvider>();
     final investmentProvider = context.watch<InvestmentProvider>();
+    final walletProvider = context.watch<WalletProvider>();
 
     final monthlySummary = entryProvider.getEstimatedMonthlySummary(_selectedYear);
     final amountByType = entryProvider.getEstimatedAmountByType(_selectedYear);
@@ -172,7 +174,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                   ),
                 ),
 
-                // ─── Principal Invested Overview ───
+                // ─── Assets Overview ───
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
@@ -207,7 +209,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Principal Invested (All Time)',
+                                  'Assets Overview (All Time)',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -216,17 +218,25 @@ class _SummaryScreenState extends State<SummaryScreen> {
                                 Text(
                                   formatInvestmentAmount(
                                     currency,
-                                    investmentProvider.totalInvested,
+                                    investmentProvider.totalInvested +
+                                        walletProvider.totalCashBalance,
                                   ),
                                   style: theme.textTheme.titleLarge?.copyWith(
                                     fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Invested: ${formatInvestmentAmount(currency, investmentProvider.totalInvested)} · Cash: ${formatInvestmentAmount(currency, walletProvider.totalCashBalance)}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: g.textSecondary,
                                   ),
                                 ),
                               ],
                             ),
                           ),
                           Text(
-                            '${investmentProvider.allInvestments.length} items',
+                            '${investmentProvider.allInvestments.length + walletProvider.allWallets.length} items',
                             style: theme.textTheme.labelMedium,
                           ),
                         ],

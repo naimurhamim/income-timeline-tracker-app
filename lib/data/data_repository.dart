@@ -2,12 +2,12 @@ import 'package:flutter/foundation.dart';
 import '../models/category.dart';
 import '../models/entry.dart';
 import '../models/investment.dart';
+import '../models/wallet.dart';
 
 /// Common storage interface used by the providers.
 ///
-/// Two implementations exist:
-/// - [DatabaseHelper] (local SQLite) for guest mode.
-/// - [CloudRepository] (Firestore with offline cache) when signed in.
+/// Implemented by [DatabaseHelper] (on-device SQLite); private Google Drive
+/// mirrors the complete snapshot automatically when signed in.
 abstract class DataRepository {
   /// Whether this repository stores data in the cloud.
   bool get isCloud;
@@ -27,6 +27,11 @@ abstract class DataRepository {
   Future<void> saveInvestment(InvestmentModel investment);
   Future<void> deleteInvestment(String id);
 
+  // Wallets
+  Future<List<WalletModel>> getWallets({bool preferServer = false});
+  Future<void> saveWallet(WalletModel wallet);
+  Future<void> deleteWallet(String id);
+
   /// Inserts or replaces many records at once.
   ///
   /// When [waitForServer] is true (cloud only) the future completes only
@@ -35,11 +40,12 @@ abstract class DataRepository {
     List<CategoryModel> categories = const [],
     List<EntryModel> entries = const [],
     List<InvestmentModel> investments = const [],
+    List<WalletModel> wallets = const [],
     bool waitForServer = false,
     void Function(int done, int total)? onProgress,
   });
 
-  /// Removes every entry, every investment and every custom category.
+  /// Removes every entry, every investment, every wallet and every custom category.
   Future<void> clearAll({bool waitForServer = false});
 }
 
@@ -72,6 +78,7 @@ typedef MergeResult = ({
   List<CategoryModel> categories,
   List<EntryModel> entries,
   List<InvestmentModel> investments,
+  List<WalletModel> wallets,
   int skippedDuplicates,
 });
 
@@ -100,15 +107,22 @@ String investmentFingerprint(InvestmentModel i) {
   ].join('|');
 }
 
+/// Content fingerprint used to detect the same wallet/cash account across devices.
+String walletFingerprint(WalletModel w) {
+  return [
+    w.title.trim().toLowerCase(),
+    w.type.trim().toLowerCase(),
+  ].join('|');
+}
+
 /// Prepares incoming data (from another device or a JSON file) for merging
 /// into existing data without creating duplicates.
 ///
 /// - Built-in categories are skipped (they already exist everywhere).
 /// - A custom category whose name matches an existing one (case-insensitive)
 ///   is not added again; entries pointing to it are remapped instead.
-/// - An entry or investment with the same ID as an existing one overwrites it.
-/// - An entry or investment with a different ID but the same content
-///   (see [entryFingerprint] / [investmentFingerprint]) is skipped as a duplicate.
+/// - An entry, investment, or wallet with the same ID as an existing one overwrites it.
+/// - Records with a different ID but the same content fingerprint are skipped as duplicates.
 MergeResult mergeIncoming({
   required List<CategoryModel> existing,
   required List<CategoryModel> incomingCategories,
@@ -116,6 +130,8 @@ MergeResult mergeIncoming({
   List<EntryModel> existingEntries = const [],
   List<InvestmentModel> incomingInvestments = const [],
   List<InvestmentModel> existingInvestments = const [],
+  List<WalletModel> incomingWallets = const [],
+  List<WalletModel> existingWallets = const [],
 }) {
   String key(String name) => name.trim().toLowerCase();
 
@@ -195,10 +211,32 @@ MergeResult mergeIncoming({
     keptInvestments.add(inv);
   }
 
+  // ── Wallets ──
+  final existingWalletIds = existingWallets.map((w) => w.id).toSet();
+  final walletIdByFingerprint = <String, String>{
+    for (final w in existingWallets) walletFingerprint(w): w.id,
+  };
+  final keptWallets = <WalletModel>[];
+
+  for (final wallet in incomingWallets) {
+    final fp = walletFingerprint(wallet);
+    if (!existingWalletIds.contains(wallet.id)) {
+      final match = walletIdByFingerprint[fp];
+      if (match != null && match != wallet.id) {
+        skipped++;
+        continue;
+      }
+    }
+    walletIdByFingerprint[fp] = wallet.id;
+    existingWalletIds.add(wallet.id);
+    keptWallets.add(wallet);
+  }
+
   return (
     categories: toAdd,
     entries: entries,
     investments: keptInvestments,
+    wallets: keptWallets,
     skippedDuplicates: skipped,
   );
 }

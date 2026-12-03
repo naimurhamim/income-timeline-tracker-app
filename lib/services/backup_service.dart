@@ -15,12 +15,13 @@ class BackupService {
 
   DataRepository get _repo => DataStore.instance.repo;
 
-  /// Exports all categories, entries, investments, and currency to JSON and shares it.
+  /// Exports all categories, entries, investments, wallets, and currency to JSON and shares it.
   Future<String?> exportToJson({String? currencyCode}) async {
     try {
       final categories = await _repo.getCategories();
       final entries = await _repo.getEntries();
       final investments = await _repo.getInvestments();
+      final wallets = await _repo.getWallets();
 
       var effectiveCurrency = currencyCode;
       if (effectiveCurrency == null || effectiveCurrency.isEmpty) {
@@ -33,12 +34,13 @@ class BackupService {
       }
 
       final payload = CloudBackupPayload(
-        schemaVersion: 3,
+        schemaVersion: 4,
         updatedAt: DateTime.now(),
         currencyCode: effectiveCurrency,
         categories: categories,
         entries: entries,
         investments: investments,
+        wallets: wallets,
       );
 
       final dir = await getApplicationDocumentsDirectory();
@@ -82,7 +84,7 @@ class BackupService {
   }
 
   /// Applies [payload] using either deduplicating Merge or full Replace.
-  Future<({int categories, int entries, int investments, int skipped})>
+  Future<({int categories, int entries, int investments, int wallets, int skipped})>
       applyBackup(
     CloudBackupPayload payload, {
     required bool merge,
@@ -97,6 +99,7 @@ class BackupService {
         categories: customCats,
         entries: payload.entries,
         investments: payload.investments,
+        wallets: payload.wallets,
       );
       if (currencyProvider != null && payload.currencyCode.isNotEmpty) {
         await currencyProvider.applyRestoredCurrency(payload.currencyCode);
@@ -105,6 +108,7 @@ class BackupService {
         categories: customCats.length,
         entries: payload.entries.length,
         investments: payload.investments.length,
+        wallets: payload.wallets.length,
         skipped: 0,
       );
     }
@@ -112,20 +116,24 @@ class BackupService {
     final existingCats = await repo.getCategories();
     final existingEntries = await repo.getEntries();
     final existingInvestments = await repo.getInvestments();
+    final existingWallets = await repo.getWallets();
 
     final merged = mergeIncoming(
       existing: existingCats,
       existingEntries: existingEntries,
       existingInvestments: existingInvestments,
+      existingWallets: existingWallets,
       incomingCategories: payload.categories,
       incomingEntries: payload.entries,
       incomingInvestments: payload.investments,
+      incomingWallets: payload.wallets,
     );
 
     await repo.saveAll(
       categories: merged.categories,
       entries: merged.entries,
       investments: merged.investments,
+      wallets: merged.wallets,
     );
 
     if (currencyProvider != null &&
@@ -139,6 +147,7 @@ class BackupService {
       categories: merged.categories.length,
       entries: merged.entries.length,
       investments: merged.investments.length,
+      wallets: merged.wallets.length,
       skipped: merged.skippedDuplicates,
     );
   }

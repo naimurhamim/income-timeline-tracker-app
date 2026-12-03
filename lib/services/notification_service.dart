@@ -4,6 +4,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/entry.dart';
+import '../models/investment.dart';
+
+class ScheduledNotificationItem {
+  final int id;
+  final String title;
+  final String body;
+  final DateTime scheduledAt;
+  final String payload;
+
+  const ScheduledNotificationItem({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.scheduledAt,
+    required this.payload,
+  });
+}
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -13,8 +30,14 @@ class NotificationService {
   static const String _channelId = 'money_tracker_channel_v2';
   static const String _channelName = 'Income Reminders';
   static const String _channelDescription = 'Notifications for upcoming income';
+  static const String _updateChannelId = 'money_tracker_updates_v1';
+  static const String _updateChannelName = 'App Updates';
+  static const String _updateChannelDescription =
+      'One-time alerts when a newer Money Tracker version is available';
   static const String _prefHourKey = 'notif_reminder_hour_v1';
   static const String _prefMinuteKey = 'notif_reminder_minute_v1';
+  static const int _updateNotificationId = 999001;
+  static const String updatePayload = 'app_update';
   static const int _testScheduledId = 999998;
   static const int _testInstantId = 999999;
 
@@ -26,6 +49,30 @@ class NotificationService {
   bool _permissionRequestInFlight = false;
   int _reminderHour = 9;
   int _reminderMinute = 0;
+  List<EntryModel> _lastEntries = const [];
+  List<InvestmentModel> _lastInvestments = const [];
+  Future<void> _rescheduleChain = Future<void>.value();
+  void Function(String? payload)? _onNotificationTap;
+  String? _pendingLaunchPayload;
+
+  void setOnNotificationTap(void Function(String? payload)? handler) {
+    _onNotificationTap = handler;
+    final pending = _pendingLaunchPayload;
+    if (handler != null && pending != null) {
+      _pendingLaunchPayload = null;
+      handler(pending);
+    }
+  }
+
+  void _handleNotificationPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    final handler = _onNotificationTap;
+    if (handler != null) {
+      handler(payload);
+    } else {
+      _pendingLaunchPayload = payload;
+    }
+  }
 
   int get reminderHour => _reminderHour;
   int get reminderMinute => _reminderMinute;
@@ -98,9 +145,19 @@ class NotificationService {
       await _plugin.initialize(
         initSettings,
         onDidReceiveNotificationResponse: (details) {
-          debugPrint('Notification tapped: ${details.payload}');
+          _handleNotificationPayload(details.payload);
         },
       );
+
+      try {
+        final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+        if (launchDetails?.didNotificationLaunchApp == true &&
+            launchDetails?.notificationResponse != null) {
+          _handleNotificationPayload(
+            launchDetails!.notificationResponse!.payload,
+          );
+        }
+      } catch (_) {}
 
       if (defaultTargetPlatform == TargetPlatform.android) {
         try {
@@ -114,6 +171,15 @@ class NotificationService {
               importance: Importance.max,
               playSound: true,
               enableVibration: true,
+            ),
+          );
+          await android?.createNotificationChannel(
+            const AndroidNotificationChannel(
+              _updateChannelId,
+              _updateChannelName,
+              description: _updateChannelDescription,
+              importance: Importance.defaultImportance,
+              playSound: false,
             ),
           );
         } catch (e) {
@@ -235,11 +301,12 @@ class NotificationService {
     return true;
   }
 
-  /// Updates the custom reminder clock time and reschedules upcoming entry reminders.
+  /// Updates the custom reminder clock time and reschedules upcoming entry & investment alerts.
   Future<void> setReminderTime(
     int hour,
     int minute, {
     List<EntryModel>? upcomingEntries,
+    List<InvestmentModel>? investments,
   }) async {
     await init();
     _reminderHour = hour.clamp(0, 23);
@@ -250,7 +317,16 @@ class NotificationService {
       await prefs.setInt(_prefMinuteKey, _reminderMinute);
     } catch (_) {}
     if (upcomingEntries != null) {
-      await scheduleAllEntryNotifications(upcomingEntries);
+      _lastEntries = List<EntryModel>.from(upcomingEntries);
+    }
+    if (investments != null) {
+      _lastInvestments = List<InvestmentModel>.from(investments);
+    }
+    if (upcomingEntries != null ||
+        investments != null ||
+        _lastEntries.isNotEmpty ||
+        _lastInvestments.isNotEmpty) {
+      await _enqueueReschedule();
     }
   }
 
@@ -290,6 +366,105 @@ class NotificationService {
   static int _stableNotifId(String entryId, int offset) =>
       stableNotifId(entryId, offset);
 
+  /// Generates a stable positive ID for investment validity alerts, disjoint from entry IDs.
+  @visibleForTesting
+  static int stableInvestmentNotifId(String investmentId, int offset) =>
+      400000000 + stableNotifId(investmentId, offset);
+
+  /// Computes 30-day, 7-day, and maturity-day alert schedules for investments with validity dates.
+  @visibleForTesting
+  static List<ScheduledNotificationItem> buildInvestmentValiditySchedules(
+    List<InvestmentModel> investments, {
+    required DateTime now,
+    required int reminderHour,
+    required int reminderMinute,
+  }) {
+    final today = DateTime(now.year, now.month, now.day);
+    final items = <ScheduledNotificationItem>[];
+
+    for (final inv in investments) {
+      final validity = inv.validityDate;
+      if (validity == null) continue;
+
+      final maturityDate = DateTime(validity.year, validity.month, validity.day);
+      if (maturityDate.isBefore(today)) continue;
+
+      final amountLabel = inv.amount.toStringAsFixed(0);
+      final thirtyDay = maturityDate.subtract(const Duration(days: 30));
+      final target30 = computeEffectiveScheduleTime(
+        DateTime(
+          thirtyDay.year,
+          thirtyDay.month,
+          thirtyDay.day,
+          reminderHour,
+          reminderMinute,
+        ),
+        now,
+      );
+      if (target30 != null) {
+        items.add(
+          ScheduledNotificationItem(
+            id: stableInvestmentNotifId(inv.id, 0),
+            title: '📅 Investment Matures in 30 Days',
+            body:
+                '${inv.title} (${inv.type}) · $amountLabel matures in 30 days',
+            scheduledAt: target30,
+            payload: 'inv_${inv.id}',
+          ),
+        );
+      }
+
+      final sevenDay = maturityDate.subtract(const Duration(days: 7));
+      final target7 = computeEffectiveScheduleTime(
+        DateTime(
+          sevenDay.year,
+          sevenDay.month,
+          sevenDay.day,
+          reminderHour,
+          reminderMinute,
+        ),
+        now,
+      );
+      if (target7 != null) {
+        items.add(
+          ScheduledNotificationItem(
+            id: stableInvestmentNotifId(inv.id, 1),
+            title: '⏰ Investment Matures in 7 Days!',
+            body:
+                '${inv.title} (${inv.type}) · $amountLabel matures in 7 days',
+            scheduledAt: target7,
+            payload: 'inv_${inv.id}',
+          ),
+        );
+      }
+
+      final targetDay = computeEffectiveScheduleTime(
+        DateTime(
+          maturityDate.year,
+          maturityDate.month,
+          maturityDate.day,
+          reminderHour,
+          reminderMinute,
+        ),
+        now,
+      );
+      if (targetDay != null) {
+        items.add(
+          ScheduledNotificationItem(
+            id: stableInvestmentNotifId(inv.id, 2),
+            title: '💰 Investment Matures Today!',
+            body:
+                '${inv.title} (${inv.type}) · $amountLabel matures today!',
+            scheduledAt: targetDay,
+            payload: 'inv_${inv.id}',
+          ),
+        );
+      }
+    }
+
+    return items;
+  }
+
   Future<AndroidScheduleMode> _preferredAndroidScheduleMode() async {
     final android = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
@@ -306,16 +481,61 @@ class NotificationService {
 
   /// Schedule notifications for all upcoming entries using the configured custom reminder time.
   Future<void> scheduleAllEntryNotifications(List<EntryModel> entries) async {
+    _lastEntries = List<EntryModel>.from(entries);
+    await _enqueueReschedule();
+  }
+
+  /// Schedule 30-day, 7-day, and maturity-day reminders for investments with validity dates.
+  Future<void> scheduleInvestmentValidityNotifications(
+    List<InvestmentModel> investments,
+  ) async {
+    _lastInvestments = List<InvestmentModel>.from(investments);
+    await _enqueueReschedule();
+  }
+
+  Future<void> _enqueueReschedule() {
+    _rescheduleChain = _rescheduleChain
+        .catchError((Object _) {})
+        .then((_) => _rescheduleAllInternal());
+    return _rescheduleChain;
+  }
+
+  Future<void> _cancelReminderNotifications() async {
+    try {
+      final pending = await _plugin.pendingNotificationRequests();
+      for (final req in pending) {
+        if (req.id == _updateNotificationId ||
+            req.id == _testScheduledId ||
+            req.id == _testInstantId) {
+          continue;
+        }
+        await _plugin.cancel(req.id);
+      }
+    } catch (_) {
+      for (final entry in _lastEntries) {
+        for (var offset = 0; offset < 3; offset++) {
+          await _plugin.cancel(_stableNotifId(entry.id, offset));
+        }
+      }
+      for (final inv in _lastInvestments) {
+        for (var offset = 0; offset < 3; offset++) {
+          await _plugin.cancel(stableInvestmentNotifId(inv.id, offset));
+        }
+      }
+    }
+  }
+
+  Future<void> _rescheduleAllInternal() async {
     await init();
     if (!_supportsPlatform) return;
 
-    await _plugin.cancelAll();
+    await _cancelReminderNotifications();
 
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final scheduleMode = await _preferredAndroidScheduleMode();
 
-    for (final entry in entries) {
+    for (final entry in _lastEntries) {
       if (entry.isReceived) continue;
 
       final dueDate = DateTime(
@@ -396,6 +616,23 @@ class NotificationService {
         );
       }
     }
+
+    final investmentSchedules = buildInvestmentValiditySchedules(
+      _lastInvestments,
+      now: now,
+      reminderHour: _reminderHour,
+      reminderMinute: _reminderMinute,
+    );
+    for (final item in investmentSchedules) {
+      await _scheduleNotification(
+        id: item.id,
+        title: item.title,
+        body: item.body,
+        scheduledDate: item.scheduledAt,
+        scheduleMode: scheduleMode,
+        payload: item.payload,
+      );
+    }
   }
 
   Future<void> _zonedScheduleWithFallback({
@@ -470,6 +707,14 @@ class NotificationService {
     await _plugin.cancel(_stableNotifId(entryId, 2));
   }
 
+  /// Cancel all validity notifications for a specific investment
+  Future<void> cancelInvestmentNotifications(String investmentId) async {
+    if (!_supportsPlatform) return;
+    await _plugin.cancel(stableInvestmentNotifId(investmentId, 0));
+    await _plugin.cancel(stableInvestmentNotifId(investmentId, 1));
+    await _plugin.cancel(stableInvestmentNotifId(investmentId, 2));
+  }
+
   /// Show immediate notification (for testing or instant alerts)
   Future<void> showInstantNotification({
     required String title,
@@ -528,5 +773,46 @@ class NotificationService {
     } catch (e) {
       return 'Failed to send notification: $e';
     }
+  }
+
+  /// Displays a single quiet update notification linking back to Settings -> Check for Updates.
+  Future<void> showUpdateNotification({required String latestVersion}) async {
+    await init();
+    if (!_supportsPlatform) return;
+    try {
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          _updateChannelId,
+          _updateChannelName,
+          channelDescription: _updateChannelDescription,
+          icon: '@mipmap/ic_launcher',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+          visibility: NotificationVisibility.public,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      );
+      await _plugin.show(
+        _updateNotificationId,
+        'Money Tracker v$latestVersion Available',
+        'Tap to open Settings -> Check for Updates and download.',
+        details,
+        payload: updatePayload,
+      );
+    } catch (e) {
+      debugPrint('showUpdateNotification warning: $e');
+    }
+  }
+
+  /// Cancels any active update notification once up to date.
+  Future<void> cancelUpdateNotification() async {
+    if (!_supportsPlatform) return;
+    try {
+      await _plugin.cancel(_updateNotificationId);
+    } catch (_) {}
   }
 }

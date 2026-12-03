@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/account_provider.dart';
+import '../providers/update_provider.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/entries_screen.dart';
 import '../screens/investments_screen.dart';
@@ -7,6 +11,7 @@ import '../screens/summary_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/add_entry_screen.dart';
 import '../screens/add_investment_screen.dart';
+import '../services/notification_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/glass_surface.dart';
@@ -21,15 +26,194 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _currentIndex = 0;
+  int _openUpdateSignal = 0;
+  int _openCloudSignal = 0;
+  bool _updateDialogOpen = false;
+  AccountProvider? _accountProvider;
+  Timer? _syncBannerTimer;
+  int? _lastSyncBannerId;
+
   final GlobalKey<EntriesScreenState> _entriesKey =
       GlobalKey<EntriesScreenState>();
+  final GlobalKey<InvestmentsScreenState> _assetsKey =
+      GlobalKey<InvestmentsScreenState>();
+
+  @override
+  void initState() {
+    super.initState();
+    NotificationService().setOnNotificationTap(_handleNotificationTap);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextAccount = context.read<AccountProvider>();
+    if (_accountProvider != nextAccount) {
+      _accountProvider?.removeListener(_onAccountChanged);
+      _accountProvider = nextAccount;
+      nextAccount.addListener(_onAccountChanged);
+      _scheduleBannerDismissIfNeeded(nextAccount.statusBanner);
+    }
+  }
+
+  @override
+  void dispose() {
+    _syncBannerTimer?.cancel();
+    _accountProvider?.removeListener(_onAccountChanged);
+    NotificationService().setOnNotificationTap(null);
+    super.dispose();
+  }
+
+  void _onAccountChanged() {
+    if (!mounted) return;
+    _scheduleBannerDismissIfNeeded(_accountProvider?.statusBanner);
+  }
+
+  void _scheduleBannerDismissIfNeeded(SyncStatusBanner? banner) {
+    if (banner == null) {
+      _syncBannerTimer?.cancel();
+      _syncBannerTimer = null;
+      _lastSyncBannerId = null;
+      return;
+    }
+    if (banner.id == _lastSyncBannerId) return;
+    _lastSyncBannerId = banner.id;
+    _syncBannerTimer?.cancel();
+    final duration = banner.kind == SyncBannerKind.error
+        ? const Duration(seconds: 6)
+        : const Duration(milliseconds: 3500);
+    _syncBannerTimer = Timer(duration, () {
+      if (mounted) {
+        _accountProvider?.dismissStatusBanner();
+      }
+    });
+  }
+
+  void _handleNotificationTap(String? payload) {
+    if (!mounted) return;
+    if (payload == NotificationService.updatePayload) {
+      _openCheckForUpdates();
+    }
+  }
 
   void _selectTab(int index) {
     if (_currentIndex == index) return;
     setState(() => _currentIndex = index);
   }
 
+  void _openCheckForUpdates() {
+    context.read<UpdateProvider>().dismissTopBanner();
+    setState(() {
+      _currentIndex = 4;
+      _openUpdateSignal++;
+    });
+  }
+
+  void _openCloudBackupSettings() {
+    _syncBannerTimer?.cancel();
+    context.read<AccountProvider>().dismissStatusBanner();
+    setState(() {
+      _currentIndex = 4;
+      _openCloudSignal++;
+    });
+  }
+
+  Future<void> _showLaunchUpdatePopup(UpdateProvider updateProvider) async {
+    final info = updateProvider.availableUpdate;
+    if (info == null || _updateDialogOpen || !mounted) return;
+    _updateDialogOpen = true;
+    updateProvider.markLaunchPopupShown();
+
+    final g = context.glass;
+    final textTheme = Theme.of(context).textTheme;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: g.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            side: BorderSide(color: g.glassBorder),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.system_update_rounded, color: g.primary),
+              const SizedBox(width: AppSpacing.sm),
+              const Expanded(child: Text('New Version Available')),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: g.primarySoft,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(color: g.border),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Current: v${info.currentVersion}',
+                      style: textTheme.bodySmall,
+                    ),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: g.textSecondary,
+                    ),
+                    Text(
+                      'New: v${info.latestVersion}',
+                      style: TextStyle(
+                        color: g.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                "A new update for Money Tracker is ready. Open Settings -> Check for Updates to see what's new and download.",
+                style: textTheme.bodyMedium?.copyWith(color: g.textSecondary),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Later'),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _openCheckForUpdates();
+              },
+              icon: const Icon(Icons.system_update_alt_rounded, size: 18),
+              label: const Text('Check Update'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _updateDialogOpen = false;
+    }
+  }
+
   void _openAddAction() {
+    if (_currentIndex == 2) {
+      final assetsState = _assetsKey.currentState;
+      if (assetsState != null) {
+        assetsState.openAddForCurrentTab();
+        return;
+      }
+    }
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -40,10 +224,107 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Widget _buildTopStatusBanner(
+    BuildContext context,
+    UpdateProvider updateProvider,
+    AccountProvider account,
+  ) {
+    final updateInfo = updateProvider.availableUpdate;
+    final showUpdate = updateProvider.showTopBanner && updateInfo != null;
+    final syncBanner = account.statusBanner;
+
+    final Widget? bannerChild;
+    if (showUpdate) {
+      bannerChild = _TopStatusBanner(
+        key: ValueKey('update-${updateInfo.latestVersion}'),
+        icon: Icons.system_update_rounded,
+        message: 'New version v${updateInfo.latestVersion} is available',
+        actionLabel: 'Update',
+        isError: false,
+        onAction: _openCheckForUpdates,
+        onDismiss: updateProvider.dismissTopBanner,
+      );
+    } else if (syncBanner != null) {
+      final isError = syncBanner.kind == SyncBannerKind.error;
+      final icon = switch (syncBanner.kind) {
+        SyncBannerKind.info => Icons.cloud_outlined,
+        SyncBannerKind.loaded => Icons.cloud_download_outlined,
+        SyncBannerKind.saved => Icons.cloud_upload_outlined,
+        SyncBannerKind.synced => Icons.cloud_done_outlined,
+        SyncBannerKind.error => Icons.cloud_off_rounded,
+      };
+      bannerChild = _TopStatusBanner(
+        key: ValueKey('sync-${syncBanner.id}'),
+        icon: icon,
+        message: syncBanner.message,
+        actionLabel: syncBanner.canRetry ? (syncBanner.actionLabel ?? 'Fix') : null,
+        isError: isError,
+        onAction: syncBanner.canRetry ? _openCloudBackupSettings : null,
+        onDismiss: () {
+          _syncBannerTimer?.cancel();
+          account.dismissStatusBanner();
+        },
+      );
+    } else if (account.showSignInReminder) {
+      bannerChild = _TopStatusBanner(
+        key: const ValueKey('signin-reminder'),
+        icon: Icons.cloud_outlined,
+        message: 'Back up safely to your Google Drive',
+        actionLabel: 'Sign In',
+        isError: false,
+        onAction: () {
+          account.dismissSignInReminder();
+          _openCloudBackupSettings();
+        },
+        onDismiss: () => account.dismissSignInReminder(),
+      );
+    } else {
+      bannerChild = null;
+    }
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: bannerChild == null
+          ? const SizedBox.shrink()
+          : SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.xs,
+                  AppSpacing.lg,
+                  AppSpacing.xs,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: bannerChild,
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final g = context.glass;
     final wide = MediaQuery.sizeOf(context).width >= AppLayout.railBreakpoint;
+    final updateProvider = context.watch<UpdateProvider>();
+    final account = context.watch<AccountProvider>();
+
+    if (updateProvider.shouldShowLaunchPopup && !_updateDialogOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _showLaunchUpdatePopup(updateProvider);
+      });
+    }
+
+    final hasTopBanner =
+        (updateProvider.showTopBanner && updateProvider.availableUpdate != null) ||
+        account.statusBanner != null ||
+        account.showSignInReminder;
 
     final stack = SlideIndexedStack(
       index: _currentIndex,
@@ -58,11 +339,31 @@ class _HomeShellState extends State<HomeShell> {
           },
           onNavigateToInvest: () => _selectTab(2),
           onNavigateToSettings: () => _selectTab(4),
+          onOpenUpdate: _openCheckForUpdates,
+          onOpenCloudBackup: _openCloudBackupSettings,
         ),
         EntriesScreen(key: _entriesKey),
-        const InvestmentsScreen(),
+        InvestmentsScreen(key: _assetsKey),
         const SummaryScreen(),
-        const SettingsScreen(),
+        SettingsScreen(
+          openUpdateSignal: _openUpdateSignal,
+          openCloudSignal: _openCloudSignal,
+        ),
+      ],
+    );
+
+    final bodyArea = Column(
+      children: [
+        _buildTopStatusBanner(context, updateProvider, account),
+        Expanded(
+          child: hasTopBanner
+              ? MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: stack,
+                )
+              : stack,
+        ),
       ],
     );
 
@@ -81,36 +382,42 @@ class _HomeShellState extends State<HomeShell> {
                   onDestinationSelected: _selectTab,
                   labelType: NavigationRailLabelType.all,
                   indicatorColor: g.primarySoft,
-                  destinations: const [
-                    NavigationRailDestination(
+                  destinations: [
+                    const NavigationRailDestination(
                       icon: Icon(Icons.dashboard_outlined),
                       selectedIcon: Icon(Icons.dashboard_rounded),
                       label: Text('Dashboard'),
                     ),
-                    NavigationRailDestination(
+                    const NavigationRailDestination(
                       icon: Icon(Icons.list_alt_outlined),
                       selectedIcon: Icon(Icons.list_alt_rounded),
                       label: Text('Entries'),
                     ),
-                    NavigationRailDestination(
+                    const NavigationRailDestination(
                       icon: Icon(Icons.account_balance_wallet_outlined),
                       selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-                      label: Text('Invest'),
+                      label: Text('Assets'),
                     ),
-                    NavigationRailDestination(
+                    const NavigationRailDestination(
                       icon: Icon(Icons.bar_chart_outlined),
                       selectedIcon: Icon(Icons.bar_chart_rounded),
                       label: Text('Summary'),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.person_outline_rounded),
-                      selectedIcon: Icon(Icons.person_rounded),
-                      label: Text('Settings'),
+                      icon: _SettingsDotIcon(
+                        icon: const Icon(Icons.person_outline_rounded),
+                        showDot: updateProvider.hasUpdate,
+                      ),
+                      selectedIcon: _SettingsDotIcon(
+                        icon: const Icon(Icons.person_rounded),
+                        showDot: updateProvider.hasUpdate,
+                      ),
+                      label: const Text('Settings'),
                     ),
                   ],
                 ),
               ),
-              Expanded(child: stack),
+              Expanded(child: bodyArea),
             ],
           ),
         ),
@@ -129,7 +436,7 @@ class _HomeShellState extends State<HomeShell> {
       body: GlassBackdrop(
         child: Stack(
           children: [
-            Positioned.fill(child: stack),
+            Positioned.fill(child: bodyArea),
             Positioned(
               left: AppSpacing.md,
               right: AppSpacing.md,
@@ -146,6 +453,7 @@ class _HomeShellState extends State<HomeShell> {
                           Expanded(
                             child: _FloatingGlassNav(
                               selectedIndex: _currentIndex,
+                              hasUpdate: updateProvider.hasUpdate,
                               onSelect: _selectTab,
                             ),
                           ),
@@ -159,7 +467,7 @@ class _HomeShellState extends State<HomeShell> {
                                     ),
                                     child: _InlineAddActionButton(
                                       tooltip: _currentIndex == 2
-                                          ? 'Add Investment'
+                                          ? 'Add Asset'
                                           : 'Add Entry',
                                       onTap: _openAddAction,
                                     ),
@@ -236,10 +544,12 @@ class _InlineAddActionButton extends StatelessWidget {
 class _FloatingGlassNav extends StatelessWidget {
   const _FloatingGlassNav({
     required this.selectedIndex,
+    required this.hasUpdate,
     required this.onSelect,
   });
 
   final int selectedIndex;
+  final bool hasUpdate;
   final ValueChanged<int> onSelect;
 
   @override
@@ -284,7 +594,7 @@ class _FloatingGlassNav extends StatelessWidget {
               _NavOrbButton(
                 icon: Icons.account_balance_wallet_outlined,
                 activeIcon: Icons.account_balance_wallet_rounded,
-                tooltip: 'Invest',
+                tooltip: 'Assets',
                 selected: selectedIndex == 2,
                 onTap: () => onSelect(2),
               ),
@@ -300,6 +610,7 @@ class _FloatingGlassNav extends StatelessWidget {
                 activeIcon: Icons.person_rounded,
                 tooltip: 'Settings',
                 selected: selectedIndex == 4,
+                showDot: hasUpdate,
                 onTap: () => onSelect(4),
               ),
             ],
@@ -317,6 +628,7 @@ class _NavOrbButton extends StatelessWidget {
     required this.tooltip,
     required this.selected,
     required this.onTap,
+    this.showDot = false,
   });
 
   final IconData icon;
@@ -324,6 +636,7 @@ class _NavOrbButton extends StatelessWidget {
   final String tooltip;
   final bool selected;
   final VoidCallback onTap;
+  final bool showDot;
 
   @override
   Widget build(BuildContext context) {
@@ -346,13 +659,135 @@ class _NavOrbButton extends StatelessWidget {
               shape: BoxShape.circle,
               color: selected ? g.navIconActiveBg : Colors.transparent,
             ),
-            child: Icon(
-              selected ? activeIcon : icon,
-              size: 22,
-              color: selected ? g.navIconActiveFg : g.navIconInactive,
+            child: Center(
+              child: _SettingsDotIcon(
+                showDot: showDot,
+                icon: Icon(
+                  selected ? activeIcon : icon,
+                  size: 22,
+                  color: selected ? g.navIconActiveFg : g.navIconInactive,
+                ),
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SettingsDotIcon extends StatelessWidget {
+  const _SettingsDotIcon({
+    required this.icon,
+    required this.showDot,
+  });
+
+  final Widget icon;
+  final bool showDot;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.glass;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        icon,
+        if (showDot)
+          Positioned(
+            right: -2,
+            top: -2,
+            child: Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: g.primary,
+                border: Border.all(color: g.surface, width: 1.5),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _TopStatusBanner extends StatelessWidget {
+  const _TopStatusBanner({
+    super.key,
+    required this.icon,
+    required this.message,
+    required this.isError,
+    required this.onDismiss,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String message;
+  final bool isError;
+  final VoidCallback onDismiss;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.glass;
+    final accent = isError ? g.danger : g.primary;
+    final textTheme = Theme.of(context).textTheme;
+
+    return GlassContainer(
+      borderRadius: AppRadius.pill,
+      blur: 10,
+      elevated: true,
+      borderColor: accent.withValues(alpha: 0.45),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: 7,
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: accent),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              message,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodySmall?.copyWith(
+                color: g.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (actionLabel != null && onAction != null)
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                foregroundColor: accent,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                actionLabel!,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          IconButton(
+            onPressed: onDismiss,
+            icon: Icon(
+              Icons.close_rounded,
+              size: 16,
+              color: g.textSecondary,
+            ),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
       ),
     );
   }

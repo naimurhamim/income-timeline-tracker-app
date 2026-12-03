@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../theme/app_colors.dart';
 
@@ -26,6 +27,7 @@ class InvestmentModel {
   final String icon;
   final String color;
   final DateTime investedDate;
+  final DateTime? validityDate;
   final String? notes;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -41,6 +43,7 @@ class InvestmentModel {
     this.icon = 'wallet',
     this.color = '#1B3A4B',
     DateTime? investedDate,
+    this.validityDate,
     this.notes,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -48,6 +51,38 @@ class InvestmentModel {
         investedDate = investedDate ?? DateTime.now(),
         createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now();
+
+  bool get hasValidity => validityDate != null;
+
+  /// Whole-calendar days remaining until [validityDate] (negative if matured).
+  int? daysUntilValidity([DateTime? now]) {
+    final v = validityDate;
+    if (v == null) return null;
+    final ref = now ?? DateTime.now();
+    final today = DateTime(ref.year, ref.month, ref.day);
+    final validityDay = DateTime(v.year, v.month, v.day);
+    return validityDay.difference(today).inDays;
+  }
+
+  bool isMatured([DateTime? now]) {
+    final days = daysUntilValidity(now);
+    return days != null && days < 0;
+  }
+
+  bool isExpiringSoon([DateTime? now]) {
+    final days = daysUntilValidity(now);
+    return days != null && days >= 0 && days <= 30;
+  }
+
+  String? validityBadgeText([DateTime? now]) {
+    final v = validityDate;
+    if (v == null) return null;
+    final days = daysUntilValidity(now)!;
+    if (days < 0) return 'Matured';
+    if (days == 0) return 'Matures today';
+    if (days <= 30) return 'Matures in ${days}d';
+    return 'Valid till ${DateFormat('dd MMM yy').format(v)}';
+  }
 
   /// Generates a new unique investment ID.
   static String newId() => _uuid.v4();
@@ -154,6 +189,7 @@ class InvestmentModel {
       'icon': icon,
       'color': color,
       'invested_date': investedDate.toIso8601String(),
+      'validity_date': validityDate?.toIso8601String(),
       'notes': notes,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
@@ -170,6 +206,7 @@ class InvestmentModel {
       icon: map['icon'] as String? ?? 'wallet',
       color: map['color'] as String? ?? '#1B3A4B',
       investedDate: _asDate(map['invested_date']) ?? now,
+      validityDate: _asDate(map['validity_date']),
       notes: map['notes'] as String?,
       createdAt: _asDate(map['created_at']) ?? now,
       updatedAt: _asDate(map['updated_at']) ?? now,
@@ -189,6 +226,7 @@ class InvestmentModel {
     String? icon,
     String? color,
     DateTime? investedDate,
+    Object? validityDate = _unset,
     Object? notes = _unset,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -201,6 +239,9 @@ class InvestmentModel {
       icon: icon ?? this.icon,
       color: color ?? this.color,
       investedDate: investedDate ?? this.investedDate,
+      validityDate: validityDate == _unset
+          ? this.validityDate
+          : validityDate as DateTime?,
       notes: notes == _unset ? this.notes : notes as String?,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? DateTime.now(),

@@ -3,7 +3,73 @@ import 'package:money_tracker/data/data_repository.dart';
 import 'package:money_tracker/models/category.dart';
 import 'package:money_tracker/models/entry.dart';
 import 'package:money_tracker/models/investment.dart';
+import 'package:money_tracker/models/wallet.dart';
+import 'package:money_tracker/providers/entry_provider.dart';
 import 'package:money_tracker/widgets/calculator_keyboard.dart';
+
+class _FakeEntryRepository implements DataRepository {
+  _FakeEntryRepository(this._entries);
+
+  final List<EntryModel> _entries;
+
+  @override
+  bool get isCloud => false;
+
+  @override
+  Future<List<EntryModel>> getEntries({bool preferServer = false}) async =>
+      List<EntryModel>.from(_entries);
+
+  @override
+  Future<void> saveEntry(EntryModel entry) async {}
+
+  @override
+  Future<void> deleteEntry(String id) async {}
+
+  @override
+  Future<List<CategoryModel>> getCategories({bool preferServer = false}) async =>
+      const [];
+
+  @override
+  Future<void> saveCategory(CategoryModel category) async {}
+
+  @override
+  Future<void> deleteCategory(String id) async {}
+
+  @override
+  Future<List<InvestmentModel>> getInvestments({
+    bool preferServer = false,
+  }) async =>
+      const [];
+
+  @override
+  Future<void> saveInvestment(InvestmentModel investment) async {}
+
+  @override
+  Future<void> deleteInvestment(String id) async {}
+
+  @override
+  Future<List<WalletModel>> getWallets({bool preferServer = false}) async =>
+      const [];
+
+  @override
+  Future<void> saveWallet(WalletModel wallet) async {}
+
+  @override
+  Future<void> deleteWallet(String id) async {}
+
+  @override
+  Future<void> saveAll({
+    List<CategoryModel> categories = const [],
+    List<EntryModel> entries = const [],
+    List<InvestmentModel> investments = const [],
+    List<WalletModel> wallets = const [],
+    bool waitForServer = false,
+    void Function(int done, int total)? onProgress,
+  }) async {}
+
+  @override
+  Future<void> clearAll({bool waitForServer = false}) async {}
+}
 
 void main() {
   group('CalculatorEvaluator', () {
@@ -184,6 +250,229 @@ void main() {
       expect(result.investments.length, 1);
       expect(result.investments.first.id, 'inv-10');
       expect(result.skippedDuplicates, 1);
+    });
+  });
+
+  group('InvestmentModel validityDate', () {
+    test('round-trips validityDate and allows clearing via copyWith', () {
+      final invested = DateTime(2026, 1, 1);
+      final maturity = DateTime(2027, 1, 1);
+      final inv = InvestmentModel(
+        id: 'inv-val-1',
+        title: '1-Year FD',
+        amount: 200000,
+        type: 'FD',
+        investedDate: invested,
+        validityDate: maturity,
+      );
+
+      final decoded = InvestmentModel.fromMap(inv.toMap());
+      expect(decoded.hasValidity, isTrue);
+      expect(decoded.validityDate, maturity);
+
+      final cleared = decoded.copyWith(validityDate: null);
+      expect(cleared.hasValidity, isFalse);
+      expect(cleared.validityDate, isNull);
+    });
+
+    test('computes validity status helpers and badges accurately', () {
+      final refToday = DateTime(2026, 5, 10, 14, 30);
+
+      final matured = InvestmentModel(
+        title: 'Matured FD',
+        amount: 10000,
+        type: 'FD',
+        validityDate: DateTime(2026, 5, 8),
+      );
+      expect(matured.daysUntilValidity(refToday), -2);
+      expect(matured.isMatured(refToday), isTrue);
+      expect(matured.isExpiringSoon(refToday), isFalse);
+      expect(matured.validityBadgeText(refToday), 'Matured');
+
+      final dueToday = InvestmentModel(
+        title: 'Today Bond',
+        amount: 10000,
+        type: 'Bond',
+        validityDate: DateTime(2026, 5, 10),
+      );
+      expect(dueToday.daysUntilValidity(refToday), 0);
+      expect(dueToday.isMatured(refToday), isFalse);
+      expect(dueToday.isExpiringSoon(refToday), isTrue);
+      expect(dueToday.validityBadgeText(refToday), 'Matures today');
+
+      final in7Days = InvestmentModel(
+        title: '7d DPS',
+        amount: 10000,
+        type: 'DPS',
+        validityDate: DateTime(2026, 5, 17),
+      );
+      expect(in7Days.daysUntilValidity(refToday), 7);
+      expect(in7Days.isExpiringSoon(refToday), isTrue);
+      expect(in7Days.validityBadgeText(refToday), 'Matures in 7d');
+
+      final later = InvestmentModel(
+        title: 'Long FD',
+        amount: 10000,
+        type: 'FD',
+        validityDate: DateTime(2027, 2, 15),
+      );
+      expect(later.isExpiringSoon(refToday), isFalse);
+      expect(later.validityBadgeText(refToday), 'Valid till 15 Feb 27');
+    });
+  });
+
+  group('WalletModel & mergeIncoming wallets', () {
+    test('toMap and fromMap round-trip cash wallet fields', () {
+      final wallet = WalletModel(
+        id: 'w-1',
+        title: 'Personal bKash',
+        balance: 8450,
+        type: 'bKash',
+        icon: 'phone_android',
+        color: '#E2136E',
+        notes: 'Pocket cash',
+        createdAt: DateTime(2026, 5, 1),
+        updatedAt: DateTime(2026, 5, 2),
+      );
+
+      final roundTripped = WalletModel.fromMap(wallet.toMap());
+      expect(roundTripped.id, 'w-1');
+      expect(roundTripped.title, 'Personal bKash');
+      expect(roundTripped.balance, 8450);
+      expect(roundTripped.type, 'bKash');
+      expect(roundTripped.icon, 'phone_android');
+      expect(roundTripped.color, '#E2136E');
+      expect(roundTripped.notes, 'Pocket cash');
+    });
+
+    test('mergeIncoming deduplicates wallets by fingerprint and merges same-ID',
+        () {
+      final localBkash = WalletModel(
+        id: 'w-local',
+        title: 'Personal bKash',
+        balance: 3000,
+        type: 'bKash',
+      );
+      final duplicateBkash = WalletModel(
+        id: 'w-cloud-dup',
+        title: ' personal bkash ',
+        balance: 3000,
+        type: 'bkash',
+      );
+      final updatedSameId = localBkash.copyWith(balance: 4500);
+      final distinctBank = WalletModel(
+        id: 'w-bank',
+        title: 'DBBL Savings',
+        balance: 25000,
+        type: 'Bank',
+      );
+
+      final result = mergeIncoming(
+        existing: CategoryModel.defaultCategories,
+        incomingCategories: const [],
+        incomingEntries: const [],
+        existingWallets: [localBkash],
+        incomingWallets: [duplicateBkash, updatedSameId, distinctBank],
+      );
+
+      expect(result.wallets.length, 2);
+      expect(
+        result.wallets.firstWhere((w) => w.id == 'w-local').balance,
+        4500,
+      );
+      expect(
+        result.wallets.any((w) => w.id == 'w-bank' && w.balance == 25000),
+        isTrue,
+      );
+      expect(result.skippedDuplicates, 1);
+    });
+  });
+
+  group('EntryModel.getNextRecurringDate', () {
+    test('clamps month-end dates across short months & leap years', () {
+      final jan31 = EntryModel(
+        title: 'Rent',
+        amount: 20000,
+        expectedDate: DateTime(2026, 1, 31),
+        type: 'Rent',
+        isRecurring: true,
+        recurringType: 'monthly',
+      );
+      expect(jan31.getNextRecurringDate(), DateTime(2026, 2, 28));
+
+      final jan31Leap = jan31.copyWith(expectedDate: DateTime(2028, 1, 31));
+      expect(jan31Leap.getNextRecurringDate(), DateTime(2028, 2, 29));
+
+      final oct31 = jan31.copyWith(expectedDate: DateTime(2026, 10, 31));
+      expect(oct31.getNextRecurringDate(), DateTime(2026, 11, 30));
+
+      final aug31Half = jan31.copyWith(
+        expectedDate: DateTime(2026, 8, 31),
+        recurringType: 'half_yearly',
+      );
+      expect(aug31Half.getNextRecurringDate(), DateTime(2027, 2, 28));
+    });
+  });
+
+  group('EntryProvider global metrics & date consistency', () {
+    test('keeps dashboard/summary totals isolated from search & uses receivedDate consistently',
+        () async {
+      final year = DateTime.now().year;
+      final currentMonth = DateTime.now().month;
+      final janExpected = DateTime(year, 1, 25);
+      final febReceived = DateTime(year, 2, 3);
+      final currentMonthStart = DateTime(year, currentMonth, 1);
+
+      final entries = [
+        EntryModel(
+          id: 'e-rec-shifted',
+          title: 'FD Interest',
+          amount: 12000,
+          expectedDate: janExpected,
+          type: 'FD',
+          isReceived: true,
+          receivedDate: febReceived,
+        ),
+        EntryModel(
+          id: 'e-up-1',
+          title: 'Dividend Check',
+          amount: 8000,
+          expectedDate: currentMonthStart,
+          type: 'Stock',
+          isReceived: false,
+        ),
+        EntryModel(
+          id: 'e-rec-curr',
+          title: 'Savings Profit',
+          amount: 5000,
+          expectedDate: currentMonthStart,
+          type: 'Savings',
+          isReceived: true,
+          receivedDate: currentMonthStart,
+        ),
+      ];
+
+      final repo = _FakeEntryRepository(entries);
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      final provider = EntryProvider();
+      addTearDown(provider.dispose);
+      await provider.loadAll();
+
+      // Apply restrictive search & type filters on Entries tab.
+      provider.setSearchQuery('Dividend');
+      provider.setFilterType('Stock');
+
+      expect(provider.thisMonthRemaining, 8000);
+      expect(provider.getYearlyReceived(year), 17000);
+      expect(provider.getById('e-rec-shifted')?.title, 'FD Interest');
+
+      final monthly = provider.getEstimatedMonthlySummary(year);
+      final febRow = monthly.firstWhere((m) => m['month'] == 2);
+      final expectedFebFromFilterFree = (currentMonth == 2) ? 17000.0 : 12000.0;
+      expect(febRow['received'], expectedFebFromFilterFree);
+      expect(provider.getEstimatedAmountByType(year)['FD'], 12000);
     });
   });
 }

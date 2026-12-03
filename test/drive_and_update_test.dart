@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -7,11 +8,16 @@ import 'package:money_tracker/models/category.dart';
 import 'package:money_tracker/models/cloud_backup_payload.dart';
 import 'package:money_tracker/models/entry.dart';
 import 'package:money_tracker/models/investment.dart';
+import 'package:money_tracker/models/wallet.dart';
+import 'package:money_tracker/providers/account_provider.dart';
 import 'package:money_tracker/providers/notification_provider.dart';
+import 'package:money_tracker/providers/update_provider.dart';
+import 'package:money_tracker/services/cloud_backup_service.dart';
 import 'package:money_tracker/services/google_drive_backup_client.dart';
 import 'package:money_tracker/services/notification_service.dart';
 import 'package:money_tracker/services/update_service.dart';
 import 'package:money_tracker/theme/app_colors.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('CloudBackupPayload', () {
@@ -571,6 +577,310 @@ void main() {
       expect(notifyCount, 3);
       expect(notif.items, hasLength(1));
       expect(notif.items.first.entryId, 'e-1');
+    });
+
+    test('emits investment validity alerts alongside entry reminders', () {
+      final notif = NotificationProvider();
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+
+      final matured = InvestmentModel(
+        id: 'i-mat',
+        title: 'Old Bond',
+        amount: 50000,
+        type: 'Bond',
+        validityDate: today.subtract(const Duration(days: 2)),
+      );
+      final dueToday = InvestmentModel(
+        id: 'i-day',
+        title: 'Mature FD',
+        amount: 100000,
+        type: 'FD',
+        validityDate: today,
+      );
+      final in5Days = InvestmentModel(
+        id: 'i-7',
+        title: 'Short DPS',
+        amount: 20000,
+        type: 'DPS',
+        validityDate: today.add(const Duration(days: 5)),
+      );
+      final in20Days = InvestmentModel(
+        id: 'i-30',
+        title: 'Treasury Bill',
+        amount: 80000,
+        type: 'Bond',
+        validityDate: today.add(const Duration(days: 20)),
+      );
+      final noDate = InvestmentModel(
+        id: 'i-none',
+        title: 'Gold',
+        amount: 120000,
+        type: 'Gold',
+      );
+
+      notif.generateFromEntries(
+        const [],
+        investments: [matured, dueToday, in5Days, in20Days, noDate],
+      );
+
+      expect(notif.items, hasLength(4));
+      expect(
+        notif.items.map((n) => n.type).toSet(),
+        equals({'inv_matured', 'inv_today', 'inv_7day', 'inv_30day'}),
+      );
+      expect(
+        notif.items.map((n) => n.entryId).toSet(),
+        equals({'inv_i-mat', 'inv_i-day', 'inv_i-7', 'inv_i-30'}),
+      );
+    });
+  });
+
+  group('CloudBackupPayload v4 & Investment Validity Schedules', () {
+    test('v4 JSON round-trip preserves wallets & investment validityDate', () {
+      final fixedDate = DateTime(2026, 6, 1);
+      final maturity = DateTime(2027, 6, 1);
+      final inv = InvestmentModel(
+        id: 'inv-v4',
+        title: 'Sonali FD',
+        amount: 300000,
+        type: 'FD',
+        investedDate: fixedDate,
+        validityDate: maturity,
+        createdAt: fixedDate,
+        updatedAt: fixedDate,
+      );
+      final wallet = WalletModel(
+        id: 'w-v4',
+        title: 'Cash Wallet',
+        balance: 5200,
+        type: 'Cash',
+        createdAt: fixedDate,
+        updatedAt: fixedDate,
+      );
+
+      final payload = CloudBackupPayload(
+        schemaVersion: 4,
+        updatedAt: fixedDate,
+        currencyCode: 'BDT',
+        categories: const [],
+        entries: const [],
+        investments: [inv],
+        wallets: [wallet],
+      );
+
+      final decoded = CloudBackupPayload.fromJsonString(payload.toJsonString());
+      expect(decoded.schemaVersion, 4);
+      expect(decoded.investments.single.validityDate, maturity);
+      expect(decoded.wallets.single.title, 'Cash Wallet');
+      expect(decoded.wallets.single.balance, 5200);
+      expect(decoded.computeContentFingerprint(),
+          equals(payload.computeContentFingerprint()));
+
+      final modifiedWallet = CloudBackupPayload(
+        schemaVersion: 4,
+        updatedAt: fixedDate,
+        currencyCode: 'BDT',
+        categories: const [],
+        entries: const [],
+        investments: [inv],
+        wallets: [wallet.copyWith(balance: 4000, updatedAt: fixedDate)],
+      );
+      expect(modifiedWallet.computeContentFingerprint(),
+          isNot(equals(payload.computeContentFingerprint())));
+    });
+
+    test('mergeWithLocal deduplicates wallets across cloud and local backups',
+        () {
+      final fixedDate = DateTime(2026, 6, 1);
+      final local = CloudBackupPayload(
+        updatedAt: fixedDate,
+        currencyCode: 'BDT',
+        categories: const [],
+        entries: const [],
+        investments: const [],
+        wallets: [
+          WalletModel(
+            id: 'local-w1',
+            title: 'My Bank',
+            balance: 15000,
+            type: 'Bank',
+          ),
+        ],
+      );
+      final cloud = CloudBackupPayload(
+        updatedAt: fixedDate.add(const Duration(minutes: 5)),
+        currencyCode: 'BDT',
+        categories: const [],
+        entries: const [],
+        investments: const [],
+        wallets: [
+          WalletModel(
+            id: 'cloud-w1',
+            title: 'my bank',
+            balance: 15000,
+            type: 'bank',
+          ),
+          WalletModel(
+            id: 'cloud-w2',
+            title: 'bKash',
+            balance: 2500,
+            type: 'bKash',
+          ),
+        ],
+      );
+
+      final merged = cloud.mergeWithLocal(local);
+      expect(merged.wallets, hasLength(2));
+    });
+
+    test('buildInvestmentValiditySchedules builds 30d/7d/0d alerts & avoids entry IDs',
+        () {
+      final now = DateTime(2026, 5, 1, 8, 0);
+      final farMaturity = InvestmentModel(
+        id: 'inv-far',
+        title: '1Y FD',
+        amount: 100000,
+        type: 'FD',
+        validityDate: DateTime(2026, 6, 15),
+      );
+      final nearMaturity = InvestmentModel(
+        id: 'inv-near',
+        title: 'Near Bond',
+        amount: 50000,
+        type: 'Bond',
+        validityDate: DateTime(2026, 5, 15), // 14d out -> 7d & 0d only
+      );
+      final matured = InvestmentModel(
+        id: 'inv-old',
+        title: 'Past FD',
+        amount: 20000,
+        type: 'FD',
+        validityDate: DateTime(2026, 4, 20),
+      );
+      final undated = InvestmentModel(
+        id: 'inv-nodate',
+        title: 'Gold',
+        amount: 70000,
+        type: 'Gold',
+      );
+
+      final schedules = NotificationService.buildInvestmentValiditySchedules(
+        [farMaturity, nearMaturity, matured, undated],
+        now: now,
+        reminderHour: 9,
+        reminderMinute: 30,
+      );
+
+      // inv-far -> 3 alerts (May 16, Jun 8, Jun 15)
+      // inv-near -> 2 alerts (May 8, May 15)
+      expect(schedules, hasLength(5));
+      expect(schedules.every((s) => s.scheduledAt.hour == 9 && s.scheduledAt.minute == 30), isTrue);
+
+      final entryId = NotificationService.stableNotifId('inv-far', 0);
+      final invId = NotificationService.stableInvestmentNotifId('inv-far', 0);
+      expect(invId, isNot(equals(entryId)));
+      expect(invId, greaterThanOrEqualTo(400000000));
+    });
+  });
+
+  group('UpdateService.parseReleasePayload & UpdateProvider', () {
+    test('parseReleasePayload extracts APK download URL & skips older/equal versions',
+        () {
+      final jsonBody = jsonEncode({
+        'tag_name': 'v3.2.0',
+        'body': '## Changes\n- Added Assets hub',
+        'html_url': 'https://github.com/naimurhamim/income-timeline-tracker-app/releases/tag/v3.2.0',
+        'assets': [
+          {
+            'browser_download_url':
+                'https://github.com/naimurhamim/income-timeline-tracker-app/releases/download/v3.2.0/app-release.apk',
+          },
+        ],
+      });
+
+      final info = UpdateService.parseReleasePayload(
+        jsonBody,
+        currentVersion: '3.1.0',
+      );
+      expect(info, isNotNull);
+      expect(info!.latestVersion, '3.2.0');
+      expect(info.downloadUrl, endsWith('.apk'));
+
+      expect(
+        UpdateService.parseReleasePayload(jsonBody, currentVersion: '3.2.0'),
+        isNull,
+      );
+      expect(
+        UpdateService.parseReleasePayload(jsonBody, currentVersion: '3.3.0'),
+        isNull,
+      );
+    });
+
+    test('UpdateProvider manages launch popup, top banner & one-time alert version',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'tag_name': 'v3.2.0',
+            'body': '- Big update',
+            'html_url': 'https://github.com/example/releases/v3.2.0',
+            'assets': const [],
+          }),
+          200,
+        ),
+      );
+
+      final provider = UpdateProvider(
+        httpClient: client,
+        currentVersionOverride: '3.1.0',
+      );
+      addTearDown(provider.dispose);
+
+      await provider.checkSilently();
+      expect(provider.hasUpdate, isTrue);
+      expect(provider.showTopBanner, isTrue);
+      expect(provider.shouldShowLaunchPopup, isTrue);
+      expect(provider.availableUpdate!.latestVersion, '3.2.0');
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('last_notified_update_version_v1'), '3.2.0');
+
+      provider.markLaunchPopupShown();
+      expect(provider.shouldShowLaunchPopup, isFalse);
+
+      provider.dismissTopBanner();
+      expect(provider.showTopBanner, isFalse);
+      expect(provider.hasUpdate, isTrue);
+
+      provider.markUpToDate();
+      expect(provider.hasUpdate, isFalse);
+    });
+  });
+
+  group('AccountProvider non-intrusive onboarding', () {
+    test('does not auto-sign-in new users and remembers dismissed backup reminder',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      final account = AccountProvider(service: CloudBackupService());
+      addTearDown(account.dispose);
+
+      await account.init();
+      expect(account.isAvailable, isTrue);
+      expect(account.isSignedIn, isFalse);
+      expect(account.showSignInReminder, isTrue);
+
+      await account.dismissSignInReminder();
+      expect(account.showSignInReminder, isFalse);
+
+      final accountSecondLaunch = AccountProvider(service: CloudBackupService());
+      addTearDown(accountSecondLaunch.dispose);
+      await accountSecondLaunch.init();
+      expect(accountSecondLaunch.showSignInReminder, isFalse);
     });
   });
 }

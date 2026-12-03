@@ -140,6 +140,26 @@ class EntryModel {
     );
   }
 
+  /// Adds [months] while clamping the day-of-month to the target month's length
+  /// (so Jan 31 + 1 month becomes Feb 28/29 rather than overflowing into March).
+  static DateTime addMonthsClamped(DateTime date, int months) {
+    final zeroBasedMonth = date.month - 1 + months;
+    final targetYear = date.year + (zeroBasedMonth ~/ 12);
+    final targetMonth = (zeroBasedMonth % 12) + 1;
+    final maxDay = DateTime(targetYear, targetMonth + 1, 0).day;
+    final clampedDay = date.day <= maxDay ? date.day : maxDay;
+    return DateTime(
+      targetYear,
+      targetMonth,
+      clampedDay,
+      date.hour,
+      date.minute,
+      date.second,
+      date.millisecond,
+      date.microsecond,
+    );
+  }
+
   /// Calculate next recurring date from the current expected date
   DateTime? getNextRecurringDate() {
     if (!isRecurring || recurringType == null) return null;
@@ -147,32 +167,16 @@ class EntryModel {
     DateTime? nextDate;
     switch (recurringType) {
       case 'monthly':
-        nextDate = DateTime(
-          expectedDate.year,
-          expectedDate.month + 1,
-          expectedDate.day,
-        );
+        nextDate = addMonthsClamped(expectedDate, 1);
         break;
       case 'quarterly':
-        nextDate = DateTime(
-          expectedDate.year,
-          expectedDate.month + 3,
-          expectedDate.day,
-        );
+        nextDate = addMonthsClamped(expectedDate, 3);
         break;
       case 'half_yearly':
-        nextDate = DateTime(
-          expectedDate.year,
-          expectedDate.month + 6,
-          expectedDate.day,
-        );
+        nextDate = addMonthsClamped(expectedDate, 6);
         break;
       case 'yearly':
-        nextDate = DateTime(
-          expectedDate.year + 1,
-          expectedDate.month,
-          expectedDate.day,
-        );
+        nextDate = addMonthsClamped(expectedDate, 12);
         break;
       default:
         return null;

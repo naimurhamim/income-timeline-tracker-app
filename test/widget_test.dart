@@ -5,6 +5,7 @@ import 'package:money_tracker/main.dart';
 import 'package:money_tracker/models/category.dart';
 import 'package:money_tracker/models/entry.dart';
 import 'package:money_tracker/models/investment.dart';
+import 'package:money_tracker/models/wallet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _InMemoryTestRepository implements DataRepository {
@@ -46,10 +47,23 @@ class _InMemoryTestRepository implements DataRepository {
   Future<void> deleteInvestment(String id) async {}
 
   @override
+  Future<List<WalletModel>> getWallets({
+    bool preferServer = false,
+  }) async =>
+      const [];
+
+  @override
+  Future<void> saveWallet(WalletModel wallet) async {}
+
+  @override
+  Future<void> deleteWallet(String id) async {}
+
+  @override
   Future<void> saveAll({
     List<CategoryModel> categories = const [],
     List<EntryModel> entries = const [],
     List<InvestmentModel> investments = const [],
+    List<WalletModel> wallets = const [],
     bool waitForServer = false,
     void Function(int done, int total)? onProgress,
   }) async {}

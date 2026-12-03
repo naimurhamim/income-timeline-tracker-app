@@ -39,16 +39,22 @@ class EntryProvider extends ChangeNotifier {
   double get totalReceived => _totalReceived;
   double get totalAll => _totalAll;
 
-  /// All upcoming entries ignoring search and filter.
-  List<EntryModel> get allUpcoming =>
+  /// Unfiltered upcoming/received partitions used by global summary & dashboard metrics.
+  List<EntryModel> get _allUpcoming =>
       _all.where((e) => !e.isReceived).toList();
+
+  List<EntryModel> get _allReceived =>
+      _all.where((e) => e.isReceived).toList();
+
+  /// All upcoming entries ignoring search and filter.
+  List<EntryModel> get allUpcoming => _allUpcoming;
 
   double get estimatedNext3MonthsTotal {
     final now = DateTime.now();
     final endDate = DateTime(now.year, now.month + 3, now.day, 23, 59, 59);
     double total = 0.0;
     
-    for (var entry in _upcomingEntries) {
+    for (var entry in _allUpcoming) {
       // Add non-recurring entries that fall within the window
       if (!entry.isRecurring) {
         if (entry.expectedDate.isBefore(endDate) || entry.expectedDate.isAtSameMomentAs(endDate)) {
@@ -76,12 +82,12 @@ class EntryProvider extends ChangeNotifier {
   }
 
   double getEstimatedYearlyTotal(int year) {
-    double yearlyReceived = _receivedEntries
+    double yearlyReceived = _allReceived
         .where((e) => (e.receivedDate ?? e.expectedDate).year == year)
         .fold(0.0, (sum, e) => sum + e.amount);
 
     double projected = 0.0;
-    for (var entry in _upcomingEntries) {
+    for (var entry in _allUpcoming) {
       if (entry.expectedDate.year == year && !entry.isRecurring) {
         projected += entry.amount;
       } else if (entry.isRecurring && entry.recurringType != null) {
@@ -103,14 +109,14 @@ class EntryProvider extends ChangeNotifier {
   }
 
   double getYearlyReceived(int year) {
-    return _receivedEntries
+    return _allReceived
         .where((e) => (e.receivedDate ?? e.expectedDate).year == year)
         .fold(0.0, (sum, e) => sum + e.amount);
   }
 
   double get thisMonthRemaining {
     final now = DateTime.now();
-    return _upcomingEntries
+    return _allUpcoming
         .where((e) =>
             e.expectedDate.isBefore(DateTime(now.year, now.month + 1, 1)))
         .fold(0.0, (sum, e) => sum + e.amount);
@@ -118,7 +124,7 @@ class EntryProvider extends ChangeNotifier {
 
   double get thisMonthReceived {
     final now = DateTime.now();
-    return _receivedEntries
+    return _allReceived
         .where((e) =>
             (e.receivedDate ?? e.expectedDate).year == now.year &&
             (e.receivedDate ?? e.expectedDate).month == now.month)
@@ -334,7 +340,7 @@ class EntryProvider extends ChangeNotifier {
     final map = <String, double>{};
 
     // Include received entries for this year
-    for (var entry in _receivedEntries) {
+    for (var entry in _allReceived) {
       final rDate = entry.receivedDate ?? entry.expectedDate;
       if (rDate.year == year) {
         map[entry.type] = (map[entry.type] ?? 0) + entry.amount;
@@ -342,7 +348,7 @@ class EntryProvider extends ChangeNotifier {
     }
 
     // Include upcoming entries for this year
-    for (var entry in _upcomingEntries) {
+    for (var entry in _allUpcoming) {
       if (entry.expectedDate.year == year && !entry.isRecurring) {
         map[entry.type] = (map[entry.type] ?? 0) + entry.amount;
       } else if (entry.isRecurring && entry.recurringType != null) {
@@ -369,9 +375,9 @@ class EntryProvider extends ChangeNotifier {
       double received = 0;
       double upcoming = 0;
 
-      for (var entry in _entries) {
+      for (var entry in _all) {
         if (entry.isReceived) {
-          final rDate = entry.expectedDate;
+          final rDate = entry.receivedDate ?? entry.expectedDate;
           if (rDate.year == year && rDate.month == month) {
             received += entry.amount;
           }

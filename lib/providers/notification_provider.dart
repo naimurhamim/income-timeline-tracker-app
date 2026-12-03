@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/entry.dart';
+import '../models/investment.dart';
 
 /// A single in-app notification item shown in the bell popup.
 class NotificationItem {
@@ -41,8 +42,11 @@ class NotificationProvider extends ChangeNotifier {
     _initialized = true;
   }
 
-  /// Regenerate notification items from the current upcoming entries.
-  void generateFromEntries(List<EntryModel> entries) {
+  /// Regenerate notification items from upcoming entries and expiring investments.
+  void generateFromEntries(
+    List<EntryModel> entries, {
+    List<InvestmentModel> investments = const [],
+  }) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final newItems = <NotificationItem>[];
@@ -96,6 +100,50 @@ class NotificationProvider extends ChangeNotifier {
           body: '$amountStr due in $daysLeft days',
           icon: Icons.event_note_rounded,
           type: '7day',
+          daysLeft: daysLeft,
+        ));
+      }
+    }
+
+    for (final inv in investments) {
+      final daysLeft = inv.daysUntilValidity(now);
+      if (daysLeft == null) continue;
+      final itemId = 'inv_${inv.id}';
+      if (daysLeft < 0) {
+        final ago = -daysLeft;
+        newItems.add(NotificationItem(
+          entryId: itemId,
+          title: '${inv.title} (${inv.type})',
+          body: 'Validity expired $ago day${ago == 1 ? '' : 's'} ago',
+          icon: Icons.event_busy_rounded,
+          type: 'inv_matured',
+          daysLeft: daysLeft,
+        ));
+      } else if (daysLeft == 0) {
+        newItems.add(NotificationItem(
+          entryId: itemId,
+          title: '${inv.title} (${inv.type})',
+          body: 'Investment matures today!',
+          icon: Icons.flag_rounded,
+          type: 'inv_today',
+          daysLeft: 0,
+        ));
+      } else if (daysLeft <= 7) {
+        newItems.add(NotificationItem(
+          entryId: itemId,
+          title: '${inv.title} (${inv.type})',
+          body: 'Matures in $daysLeft day${daysLeft == 1 ? '' : 's'}',
+          icon: Icons.hourglass_bottom_rounded,
+          type: 'inv_7day',
+          daysLeft: daysLeft,
+        ));
+      } else if (daysLeft <= 30) {
+        newItems.add(NotificationItem(
+          entryId: itemId,
+          title: '${inv.title} (${inv.type})',
+          body: 'Matures in $daysLeft days',
+          icon: Icons.event_available_rounded,
+          type: 'inv_30day',
           daysLeft: daysLeft,
         ));
       }

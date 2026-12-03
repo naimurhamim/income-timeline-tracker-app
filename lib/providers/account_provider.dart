@@ -1,35 +1,54 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/data_repository.dart';
 import '../database/database_helper.dart';
 import '../models/cloud_backup_payload.dart';
 import '../models/google_account_profile.dart';
 import '../services/cloud_backup_service.dart';
+import '../services/google_drive_backup_client.dart';
 import 'category_provider.dart';
 import 'currency_provider.dart';
 import 'entry_provider.dart';
 import 'investment_provider.dart';
+import 'wallet_provider.dart';
 
-/// Coordinates cached Google identity, private Google Drive (`appDataFolder`)
-/// auto-backup, and one-time read-only legacy Firebase -> SQLite migration.
+enum SyncBannerKind { info, loaded, saved, synced, error }
+
+@immutable
+class SyncStatusBanner {
+  const SyncStatusBanner({
+    required this.id,
+    required this.kind,
+    required this.message,
+    this.canRetry = false,
+    this.actionLabel,
+  });
+
+  final int id;
+  final SyncBannerKind kind;
+  final String message;
+  final bool canRetry;
+  final String? actionLabel;
+}
+
+/// Coordinates cached Google identity and private Google Drive (`appDataFolder`)
+/// auto-backup without prompting signed-out users on launch.
 class AccountProvider extends ChangeNotifier {
   AccountProvider({CloudBackupService? service})
       : _service = service ?? CloudBackupService();
 
   static const String _profileKey = 'google_account_profile_v1';
-  static const String _firebaseMigratedKey = 'firebase_to_local_migrated_v3';
+  static const String _signInReminderDismissedKey =
+      'google_signin_reminder_dismissed_v1';
 
   final CloudBackupService _service;
 
   CategoryProvider? _categories;
   EntryProvider? _entries;
   InvestmentProvider? _investments;
+  WalletProvider? _wallets;
   CurrencyProvider? _currency;
 
   Timer? _debounceTimer;
@@ -39,14 +58,20 @@ class AccountProvider extends ChangeNotifier {
   bool _suppressAutoSync = false;
   bool _uploadInFlight = false;
   bool _queuedUpload = false;
+  bool _signInReminderDismissed = true;
+  bool _disposed = false;
   String? _lastSyncedFingerprint;
   String? _errorMessage;
-  String? _migrationNotice;
+  SyncStatusBanner? _statusBanner;
+  int _bannerSeq = 0;
 
   bool get isAvailable => _service.isAvailable;
   bool get isSignedIn => _profile != null;
+  bool get hasLiveDriveSession => _service.isSignedInSessionActive;
   bool get isBusy => _isBusy;
   bool get isSyncing => _isSyncing;
+  bool get showSignInReminder =>
+      isAvailable && !isSignedIn && !_signInReminderDismissed;
   String get displayName =>
       (_profile?.displayName != null &&
               _profile!.displayName!.trim().isNotEmpty)
@@ -56,7 +81,13 @@ class AccountProvider extends ChangeNotifier {
   String? get photoUrl => _profile?.photoUrl;
   DateTime? get lastSyncedAt => _profile?.lastSyncedAt;
   String? get errorMessage => _errorMessage;
-  String? get migrationNotice => _migrationNotice;
+  SyncStatusBanner? get statusBanner => _statusBanner;
+
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
 
   /// Connects local data providers so mutations auto-backup to Drive and
   /// restores refresh every active screen immediately.
@@ -64,129 +95,137 @@ class AccountProvider extends ChangeNotifier {
     required CategoryProvider categories,
     required EntryProvider entries,
     required InvestmentProvider investments,
+    required WalletProvider wallets,
     required CurrencyProvider currency,
   }) {
     _categories = categories;
     _entries = entries;
     _investments = investments;
+    _wallets = wallets;
     _currency = currency;
 
     categories.setOnDataChanged(scheduleAutoBackup);
     entries.setOnDataChanged(scheduleAutoBackup);
     investments.setOnDataChanged(scheduleAutoBackup);
+    wallets.setOnDataChanged(scheduleAutoBackup);
     currency.setOnDataChanged(scheduleAutoBackup);
   }
 
   void clearError() {
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
   }
 
-  void dismissMigrationNotice() {
-    _migrationNotice = null;
-    notifyListeners();
+  void dismissStatusBanner() {
+    if (_statusBanner == null) return;
+    _statusBanner = null;
+    _safeNotify();
   }
 
-  /// One-time automatic migration on startup: if a user previously stored
-  /// data in Firebase Firestore on v2.x, safely merge and save it into local
-  /// SQLite so nothing is lost when switching to local-first + Drive backup.
-  Future<bool> migrateLegacyFirebaseOnStartupIfNeeded({
-    required CurrencyProvider currencyProvider,
-  }) async {
+  Future<void> dismissSignInReminder() async {
+    if (_signInReminderDismissed) return;
+    _signInReminderDismissed = true;
+    _safeNotify();
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(_firebaseMigratedKey) == true) return false;
-
-      if (Firebase.apps.isEmpty) {
-        await prefs.setBool(_firebaseMigratedKey, true);
-        return false;
-      }
-
-      final firebaseUser = FirebaseAuth.instance.currentUser;
-      if (firebaseUser == null) {
-        await prefs.setBool(_firebaseMigratedKey, true);
-        return false;
-      }
-
-      final legacy = await _service.fetchLegacyFirebaseBackup(
-        allowCurrentFirebaseUserOnly: true,
-      );
-
-      if (legacy == null || legacy.isMeaningfullyEmpty) {
-        await prefs.setBool(_firebaseMigratedKey, true);
-        await _service.signOutLegacyFirebase();
-        return false;
-      }
-
-      await _writeSafetyJsonBackup(
-        legacy,
-        prefix: 'money_tracker_firebase_migrated',
-      );
-
-      final db = DatabaseHelper();
-      final local = await _buildLocalPayload(db, currencyProvider.code);
-      final merged = legacy.mergeWithLocal(local);
-
-      await db.clearAll();
-      await db.saveAll(
-        categories: merged.categories.where((c) => !c.isDefault).toList(),
-        entries: merged.entries,
-        investments: merged.investments,
-      );
-      await currencyProvider.applyRestoredCurrency(merged.currencyCode);
-
-      await prefs.setBool(_firebaseMigratedKey, true);
-      await _service.signOutLegacyFirebase();
-
-      _migrationNotice =
-          'Your previous Firebase data has been saved locally on this device. Sign in with Google anytime to back up to your private Google Drive.';
-      notifyListeners();
-      return true;
-    } catch (e) {
-      debugPrint('Startup Firebase migration failed: $e');
-      return false;
-    }
+      await prefs.setBool(_signInReminderDismissedKey, true);
+    } catch (_) {}
   }
 
-  /// Restores cached Google profile and silently reconciles with Google Drive.
+  void _emitBanner(
+    SyncBannerKind kind,
+    String message, {
+    bool canRetry = false,
+    String? actionLabel,
+  }) {
+    _statusBanner = SyncStatusBanner(
+      id: ++_bannerSeq,
+      kind: kind,
+      message: message,
+      canRetry: canRetry,
+      actionLabel: actionLabel,
+    );
+  }
+
+  String _friendlySyncError(Object error) {
+    if (error is DriveAuthExpiredException) {
+      return 'Google Drive paused · Tap to reconnect';
+    }
+    final text = error.toString().toLowerCase();
+    if (text.contains('socket') ||
+        text.contains('network') ||
+        text.contains('host lookup') ||
+        text.contains('timed out')) {
+      return 'Drive sync offline · Check connection';
+    }
+    return 'Google Drive sync error · Tap to check';
+  }
+
+  /// Restores cached Google identity silently if already signed in, or shows
+  /// a non-intrusive backup reminder for new / signed-out users.
   Future<void> init() async {
     _profile = await _loadCachedProfile();
-    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _signInReminderDismissed =
+          prefs.getBool(_signInReminderDismissedKey) ?? false;
+    } catch (_) {
+      _signInReminderDismissed = false;
+    }
+    _safeNotify();
 
-    if (!_service.isAvailable) return;
+    // Never auto-sign-in users who have not opted into Google Drive backup.
+    if (_profile == null || !_service.isAvailable) return;
 
-    final live = await _service.restoreSilentSession();
-    if (live == null) return;
+    final live = await _service.restoreSilentSession(cachedProfile: _profile);
+    if (_disposed || _profile == null) return;
+
+    if (live == null) {
+      _errorMessage = 'Google session paused. Tap to reconnect.';
+      _emitBanner(
+        SyncBannerKind.error,
+        'Google Drive paused · Tap to reconnect',
+        canRetry: true,
+        actionLabel: 'Reconnect',
+      );
+      _safeNotify();
+      return;
+    }
 
     _profile = _mergeAccountInfo(existing: _profile, fresh: live);
     await _saveCachedProfile(_profile);
-    notifyListeners();
+    _safeNotify();
 
-    await _reconcileWithDrive(promptIfNecessary: false);
+    await _reconcileWithDrive(promptIfNecessary: false, quiet: true);
   }
 
   Future<bool> signIn() async {
     if (_isBusy || !isAvailable) return false;
     _isBusy = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       final signed = await _service.signInWithGoogle();
       if (signed == null) return false;
 
       _profile = _mergeAccountInfo(existing: _profile, fresh: signed);
+      _signInReminderDismissed = true;
       await _saveCachedProfile(_profile);
-      notifyListeners();
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_signInReminderDismissedKey, true);
+      } catch (_) {}
+      _safeNotify();
 
-      await _reconcileWithDrive(promptIfNecessary: true);
+      await _reconcileWithDrive(promptIfNecessary: true, quiet: false);
       return true;
     } catch (e) {
       _errorMessage = 'Sign-in failed: $e';
       return false;
     } finally {
       _isBusy = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -196,7 +235,8 @@ class AccountProvider extends ChangeNotifier {
     _debounceTimer?.cancel();
     _isBusy = true;
     _errorMessage = null;
-    notifyListeners();
+    _statusBanner = null;
+    _safeNotify();
 
     try {
       await _service.signOut();
@@ -207,7 +247,7 @@ class AccountProvider extends ChangeNotifier {
       _errorMessage = 'Sign-out failed: $e';
     } finally {
       _isBusy = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -229,11 +269,11 @@ class AccountProvider extends ChangeNotifier {
     _isBusy = true;
     _isSyncing = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       if (!_service.isSignedInSessionActive) {
-        await _service.restoreSilentSession();
+        await _service.restoreSilentSession(cachedProfile: _profile);
         if (!_service.isSignedInSessionActive) {
           final signed = await _service.signInWithGoogle();
           if (signed == null) return false;
@@ -254,14 +294,24 @@ class AccountProvider extends ChangeNotifier {
         lastSyncedAt: DateTime.now(),
       );
       await _saveCachedProfile(_profile);
+      _emitBanner(
+        SyncBannerKind.loaded,
+        'Restored backup from Google Drive',
+      );
       return true;
     } catch (e) {
       _errorMessage = 'Restore failed: $e';
+      _emitBanner(
+        SyncBannerKind.error,
+        _friendlySyncError(e),
+        canRetry: e is DriveAuthExpiredException,
+        actionLabel: e is DriveAuthExpiredException ? 'Reconnect' : null,
+      );
       return false;
     } finally {
       _isBusy = false;
       _isSyncing = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -272,6 +322,7 @@ class AccountProvider extends ChangeNotifier {
       await _categories?.loadCategories();
       await _entries?.loadAll();
       await _investments?.loadInvestments();
+      await _wallets?.loadWallets();
       _entries?.syncNotificationsAndAlerts();
     } finally {
       _suppressAutoSync = false;
@@ -281,11 +332,14 @@ class AccountProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _reconcileWithDrive({required bool promptIfNecessary}) async {
+  Future<void> _reconcileWithDrive({
+    required bool promptIfNecessary,
+    bool quiet = false,
+  }) async {
     if (_profile == null || !_service.isAvailable) return;
     _isSyncing = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       final driveRes = await _service.fetchDriveBackup(
@@ -307,18 +361,6 @@ class AccountProvider extends ChangeNotifier {
           finalPayload = merged;
         }
 
-        // One-time read-only legacy Firebase merge if not yet migrated.
-        var migratedNow = false;
-        if (!(_profile?.migratedFromFirebase ?? false)) {
-          final legacy = await _service.fetchLegacyFirebaseBackup();
-          if (legacy != null && !legacy.isMeaningfullyEmpty) {
-            final withLegacy = legacy.mergeWithLocal(finalPayload);
-            await _applyPayloadLocally(withLegacy);
-            finalPayload = withLegacy;
-            migratedNow = true;
-          }
-        }
-
         var fileId = driveRes.fileId;
         if (finalPayload.computeContentFingerprint() !=
             driveRes.payload!.computeContentFingerprint()) {
@@ -329,56 +371,44 @@ class AccountProvider extends ChangeNotifier {
           );
         }
 
-        if (migratedNow) {
-          await _service.signOutLegacyFirebase();
-          _migrationNotice =
-              'Migrated your old Firebase backup to your private Google Drive.';
-        }
-
         _lastSyncedFingerprint = finalPayload.computeContentFingerprint();
         _profile = _profile!.copyWith(
           driveFileId: fileId,
           lastSyncedAt: DateTime.now(),
-          migratedFromFirebase:
-              (_profile?.migratedFromFirebase ?? false) || migratedNow,
         );
       } else {
-        CloudBackupPayload? legacy;
-        if (!(_profile?.migratedFromFirebase ?? false)) {
-          legacy = await _service.fetchLegacyFirebaseBackup();
-        }
-
-        var initialPayload = local;
-        if (legacy != null && !legacy.isMeaningfullyEmpty) {
-          initialPayload = legacy.mergeWithLocal(local);
-          await _applyPayloadLocally(initialPayload);
-        }
-
         final createdFileId = await _service.saveDriveBackup(
-          initialPayload,
+          local,
           promptIfNecessary: promptIfNecessary,
         );
 
-        if (legacy != null) {
-          await _service.signOutLegacyFirebase();
-          _migrationNotice =
-              'Old Firebase backup saved locally and backed up to your private Google Drive.';
-        }
-
-        _lastSyncedFingerprint = initialPayload.computeContentFingerprint();
+        _lastSyncedFingerprint = local.computeContentFingerprint();
         _profile = _profile!.copyWith(
           driveFileId: createdFileId,
           lastSyncedAt: DateTime.now(),
-          migratedFromFirebase: true,
         );
       }
 
       await _saveCachedProfile(_profile);
+      if (!quiet) {
+        _emitBanner(
+          SyncBannerKind.synced,
+          'Synced with private Google Drive',
+        );
+      }
     } catch (e) {
       _errorMessage = 'Google Drive sync failed: $e';
+      if (!quiet || e is DriveAuthExpiredException) {
+        _emitBanner(
+          SyncBannerKind.error,
+          _friendlySyncError(e),
+          canRetry: e is DriveAuthExpiredException,
+          actionLabel: e is DriveAuthExpiredException ? 'Reconnect' : null,
+        );
+      }
     } finally {
       _isSyncing = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -408,14 +438,14 @@ class AccountProvider extends ChangeNotifier {
     }
     _isSyncing = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     var succeeded = true;
     try {
       do {
         _queuedUpload = false;
         if (!_service.isSignedInSessionActive) {
-          await _service.restoreSilentSession();
+          await _service.restoreSilentSession(cachedProfile: _profile);
           if (!_service.isSignedInSessionActive && promptIfNecessary) {
             final signed = await _service.signInWithGoogle();
             if (signed != null) {
@@ -445,16 +475,31 @@ class AccountProvider extends ChangeNotifier {
         );
         await _saveCachedProfile(_profile);
       } while (_queuedUpload);
+
+      if (!silent) {
+        _emitBanner(
+          SyncBannerKind.saved,
+          'Backup saved to Google Drive',
+        );
+      }
     } catch (e) {
       succeeded = false;
       _errorMessage = 'Drive backup failed: $e';
+      if (!silent || e is DriveAuthExpiredException) {
+        _emitBanner(
+          SyncBannerKind.error,
+          _friendlySyncError(e),
+          canRetry: e is DriveAuthExpiredException,
+          actionLabel: e is DriveAuthExpiredException ? 'Reconnect' : null,
+        );
+      }
     } finally {
       _uploadInFlight = false;
       if (!silent) {
         _isBusy = false;
       }
       _isSyncing = false;
-      notifyListeners();
+      _safeNotify();
     }
     return succeeded;
   }
@@ -466,13 +511,15 @@ class AccountProvider extends ChangeNotifier {
     final categories = await repo.getCategories();
     final entries = await repo.getEntries();
     final investments = await repo.getInvestments();
+    final wallets = await repo.getWallets();
     return CloudBackupPayload(
-      schemaVersion: 3,
+      schemaVersion: 4,
       updatedAt: DateTime.now(),
       currencyCode: currencyCode,
       categories: categories,
       entries: entries,
       investments: investments,
+      wallets: wallets,
     );
   }
 
@@ -485,6 +532,7 @@ class AccountProvider extends ChangeNotifier {
         categories: payload.categories.where((c) => !c.isDefault).toList(),
         entries: payload.entries,
         investments: payload.investments,
+        wallets: payload.wallets,
       );
       if (_currency != null && payload.currencyCode.isNotEmpty) {
         await _currency!.applyRestoredCurrency(payload.currencyCode);
@@ -492,6 +540,7 @@ class AccountProvider extends ChangeNotifier {
       await _categories?.loadCategories();
       await _entries?.loadAll();
       await _investments?.loadInvestments();
+      await _wallets?.loadWallets();
       _entries?.syncNotificationsAndAlerts();
     } finally {
       _suppressAutoSync = false;
@@ -537,30 +586,14 @@ class AccountProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> _writeSafetyJsonBackup(
-    CloudBackupPayload payload, {
-    required String prefix,
-  }) async {
-    try {
-      final dir = await getApplicationDocumentsDirectory();
-      final timestamp = DateTime.now()
-          .toIso8601String()
-          .replaceAll(':', '-')
-          .split('.')
-          .first;
-      final file = File('${dir.path}/${prefix}_$timestamp.json');
-      await file.writeAsString(payload.toJsonString(pretty: true));
-    } catch (e) {
-      debugPrint('Safety JSON backup failed: $e');
-    }
-  }
-
   @override
   void dispose() {
+    _disposed = true;
     _debounceTimer?.cancel();
     _categories?.setOnDataChanged(null);
     _entries?.setOnDataChanged(null);
     _investments?.setOnDataChanged(null);
+    _wallets?.setOnDataChanged(null);
     _currency?.setOnDataChanged(null);
     super.dispose();
   }

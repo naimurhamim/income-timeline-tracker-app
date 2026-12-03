@@ -26,11 +26,7 @@ class EntryDetailScreen extends StatelessWidget {
       decimalDigits: 0,
     );
     final entryProvider = context.watch<EntryProvider>();
-
-    final entry = entryProvider.entries.cast<EntryModel?>().firstWhere(
-          (e) => e!.id == entryId,
-          orElse: () => null,
-        );
+    final entry = entryProvider.getById(entryId);
 
     if (entry == null) {
       return Scaffold(

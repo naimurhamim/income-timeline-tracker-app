@@ -285,11 +285,12 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
               contentPadding: const EdgeInsets.symmetric(vertical: 4),
             ),
             validator: (v) {
-              final raw = v?.trim() ?? '';
+              final raw = (v ?? '').trim().replaceAll(',', '');
               if (raw.isEmpty) {
                 return 'Amount is required';
               }
-              if (double.tryParse(raw) == null) {
+              final parsed = double.tryParse(raw);
+              if (parsed == null || parsed <= 0) {
                 return 'Invalid amount';
               }
               return null;
@@ -654,7 +655,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     final entry = EntryModel(
       id: widget.editEntry?.id,
       title: _titleController.text.trim(),
-      amount: double.parse(_amountController.text.trim()),
+      amount: double.parse(_amountController.text.trim().replaceAll(',', '')),
       expectedDate: _selectedDate,
       type: _selectedType,
       categoryId: _selectedCategoryId,

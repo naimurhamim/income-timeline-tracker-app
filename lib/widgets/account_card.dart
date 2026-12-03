@@ -157,33 +157,6 @@ class AccountCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (account.migrationNotice != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                decoration: BoxDecoration(
-                  color: g.primarySoft,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  border: Border.all(color: g.glassBorder),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.verified_user_outlined,
-                      size: 16,
-                      color: g.primary,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        account.migrationNotice!,
-                        style: textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
             const SizedBox(height: AppSpacing.md),
             Wrap(
               spacing: AppSpacing.sm,
@@ -290,7 +263,7 @@ class AccountCard extends StatelessWidget {
         ),
         title: const Text('Restore from Google Drive?'),
         content: const Text(
-          'Replace current on-device entries, investments, categories, and currency with the snapshot in your private Google Drive?',
+          'Replace current on-device entries, investments, cash accounts, categories, and currency with the snapshot in your private Google Drive?',
         ),
         actions: [
           TextButton(
@@ -476,7 +449,7 @@ class DataBackupTiles extends StatelessWidget {
           ),
           title: const Text('Import Backup File'),
           content: Text(
-            'Found ${parsed.entries.length} entries, ${parsed.investments.length} investments, and ${parsed.categories.length} categories.\n\n'
+            'Found ${parsed.entries.length} entries, ${parsed.investments.length} investments, ${parsed.wallets.length} cash accounts, and ${parsed.categories.length} categories.\n\n'
             'Merge adds missing items without duplicates. Replace overwrites on-device data with this file.',
           ),
           actions: [
@@ -512,8 +485,8 @@ class DataBackupTiles extends StatelessWidget {
         SnackBar(
           content: Text(
             choice == 'merge'
-                ? 'Merged ${result.entries} entries, ${result.investments} investments & ${result.categories} categories$skippedText'
-                : 'Restored ${result.entries} entries & ${result.investments} investments from file.',
+                ? 'Merged ${result.entries} entries, ${result.investments} investments, ${result.wallets} cash accounts & ${result.categories} categories$skippedText'
+                : 'Restored ${result.entries} entries, ${result.investments} investments & ${result.wallets} cash accounts from file.',
           ),
         ),
       );

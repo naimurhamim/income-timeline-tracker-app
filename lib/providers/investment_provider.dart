@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../data/data_repository.dart';
 import '../models/investment.dart';
+import '../services/notification_service.dart';
 
 /// Manages principal capital investment records (FD, Savings, Gold, Pension, custom).
 class InvestmentProvider extends ChangeNotifier {
@@ -15,6 +16,7 @@ class InvestmentProvider extends ChangeNotifier {
   String? _selectedTypeFilter;
   String _searchQuery = '';
   VoidCallback? _onDataChanged;
+  void Function(List<InvestmentModel>)? onInvestmentsChanged;
 
   List<InvestmentModel> get allInvestments => _investments;
   bool get isLoading => _isLoading;
@@ -104,11 +106,15 @@ class InvestmentProvider extends ChangeNotifier {
       final loaded = await repo.getInvestments();
       if (!identical(repo, DataStore.instance.repo)) return;
       _investments = loaded;
+      _rescheduleValidityNotifications();
+      onInvestmentsChanged?.call(_investments);
 
       if (repo.isCloud && preferServer) {
         repo.getInvestments(preferServer: true).then((fresh) {
           if (!identical(repo, DataStore.instance.repo)) return;
           _investments = fresh;
+          _rescheduleValidityNotifications();
+          onInvestmentsChanged?.call(_investments);
           notifyListeners();
         }).catchError((Object e) {
           debugPrint('Background investment refresh failed: $e');
@@ -120,6 +126,14 @@ class InvestmentProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  void _rescheduleValidityNotifications() {
+    NotificationService()
+        .scheduleInvestmentValidityNotifications(_investments)
+        .catchError(
+          (e) => debugPrint('Investment notification schedule error: $e'),
+        );
   }
 
   Future<void> addInvestment(InvestmentModel investment) async {

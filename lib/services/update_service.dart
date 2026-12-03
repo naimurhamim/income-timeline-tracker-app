@@ -5,6 +5,24 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme/glass_tokens.dart';
 
+/// Metadata describing a newer GitHub release available for installation.
+@immutable
+class AppUpdateInfo {
+  const AppUpdateInfo({
+    required this.currentVersion,
+    required this.latestVersion,
+    required this.notes,
+    required this.downloadUrl,
+    required this.releasePageUrl,
+  });
+
+  final String currentVersion;
+  final String latestVersion;
+  final String notes;
+  final String downloadUrl;
+  final String releasePageUrl;
+}
+
 /// Checks GitHub Releases for newer builds of Money Tracker and renders clean release notes.
 class UpdateService {
   static const String _repoOwner = 'naimurhamim';
@@ -14,10 +32,96 @@ class UpdateService {
   static const String _releasesUrl =
       'https://github.com/$_repoOwner/$_repoName/releases/latest';
 
+  /// Parses GitHub release JSON and returns [AppUpdateInfo] only when newer than [currentVersion].
+  @visibleForTesting
+  static AppUpdateInfo? parseReleasePayload(
+    String body, {
+    required String currentVersion,
+  }) {
+    final data = jsonDecode(body) as Map<String, dynamic>;
+    final rawTag = (data['tag_name'] ?? '0.0.0').toString();
+    final latestTag = rawTag.replaceFirst(RegExp(r'^[vV]'), '');
+    if (!isNewerVersion(latestTag, currentVersion)) {
+      return null;
+    }
+
+    final releaseNotes = (data['body'] ?? '').toString();
+    final releasePageUrl = (data['html_url'] ?? _releasesUrl).toString();
+
+    var downloadUrl = releasePageUrl;
+    final assets = data['assets'];
+    if (assets is List) {
+      for (final asset in assets) {
+        if (asset is Map<String, dynamic>) {
+          final url = asset['browser_download_url']?.toString() ?? '';
+          if (url.toLowerCase().endsWith('.apk')) {
+            downloadUrl = url;
+            break;
+          }
+        }
+      }
+    }
+
+    return AppUpdateInfo(
+      currentVersion: currentVersion,
+      latestVersion: latestTag,
+      notes: releaseNotes,
+      downloadUrl: downloadUrl,
+      releasePageUrl: releasePageUrl,
+    );
+  }
+
+  /// Silently checks GitHub Releases on launch and returns info only if a newer version exists.
+  static Future<AppUpdateInfo?> fetchLatestUpdate({
+    http.Client? client,
+    String? currentVersionOverride,
+  }) async {
+    final ownedClient = client == null;
+    final httpClient = client ?? http.Client();
+    final currentVersion =
+        currentVersionOverride ?? await getCurrentVersion();
+
+    try {
+      final response = await httpClient
+          .get(
+            Uri.parse(_apiUrl),
+            headers: const {'Accept': 'application/vnd.github.v3+json'},
+          )
+          .timeout(const Duration(seconds: 12));
+
+      if (response.statusCode != 200) return null;
+      return parseReleasePayload(
+        response.body,
+        currentVersion: currentVersion,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      if (ownedClient) {
+        httpClient.close();
+      }
+    }
+  }
+
+  /// Displays the update changelog dialog with Download button for [info].
+  static Future<void> showUpdateAvailableDialog(
+    BuildContext context,
+    AppUpdateInfo info,
+  ) {
+    return _showUpdateDialog(
+      context,
+      info.currentVersion,
+      info.latestVersion,
+      info.notes,
+      info.downloadUrl,
+    );
+  }
+
   /// Check for updates and show appropriate dialog
   static Future<void> checkForUpdate(
     BuildContext context, {
     http.Client? client,
+    VoidCallback? onUpToDate,
   }) async {
     final g = context.glass;
 
@@ -63,37 +167,19 @@ class UpdateService {
       Navigator.of(context, rootNavigator: true).pop();
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final rawTag = (data['tag_name'] ?? '0.0.0').toString();
-        final latestTag = rawTag.replaceFirst(RegExp(r'^[vV]'), '');
-        final releaseNotes = (data['body'] ?? '').toString();
-        final releasePageUrl = (data['html_url'] ?? _releasesUrl).toString();
-
-        var downloadUrl = releasePageUrl;
-        final assets = data['assets'];
-        if (assets is List) {
-          for (final asset in assets) {
-            if (asset is Map<String, dynamic>) {
-              final url = asset['browser_download_url']?.toString() ?? '';
-              if (url.toLowerCase().endsWith('.apk')) {
-                downloadUrl = url;
-                break;
-              }
-            }
-          }
-        }
-
-        if (isNewerVersion(latestTag, currentVersion)) {
-          _showUpdateDialog(
-            context,
-            currentVersion,
-            latestTag,
-            releaseNotes,
-            downloadUrl,
-          );
+        final info = parseReleasePayload(
+          response.body,
+          currentVersion: currentVersion,
+        );
+        if (info != null) {
+          await showUpdateAvailableDialog(context, info);
         } else {
+          onUpToDate?.call();
           _showUpToDateDialog(context, currentVersion);
         }
+      } else if (response.statusCode == 404) {
+        onUpToDate?.call();
+        _showUpToDateDialog(context, currentVersion);
       } else {
         _showErrorDialog(
           context,
@@ -121,7 +207,7 @@ class UpdateService {
         return info.version.trim();
       }
     } catch (_) {}
-    return '3.0.0';
+    return '3.1.0';
   }
 
   /// Compares two semantic version strings (e.g. "v3.0.0" vs "2.1.0+7").
@@ -274,7 +360,7 @@ class UpdateService {
         : segments;
   }
 
-  static void _showUpdateDialog(
+  static Future<void> _showUpdateDialog(
     BuildContext context,
     String currentVersion,
     String latestVersion,
@@ -284,7 +370,7 @@ class UpdateService {
     final g = context.glass;
     final textTheme = Theme.of(context).textTheme;
 
-    showDialog<void>(
+    return showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: g.surface,
@@ -356,11 +442,29 @@ class UpdateService {
             child: const Text('Later'),
           ),
           FilledButton.icon(
-            onPressed: () {
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(ctx);
               final uri = Uri.tryParse(downloadUrl);
-              if (uri != null) {
-                launchUrl(uri, mode: LaunchMode.externalApplication);
+              if (uri == null) return;
+              try {
+                final launched = await launchUrl(
+                  uri,
+                  mode: LaunchMode.externalApplication,
+                );
+                if (!launched) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('Could not open download link.'),
+                    ),
+                  );
+                }
+              } catch (_) {
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Could not open download link.'),
+                  ),
+                );
               }
             },
             icon: const Icon(Icons.download_rounded, size: 18),

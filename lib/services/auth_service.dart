@@ -17,11 +17,13 @@ class AuthService extends ChangeNotifier {
   bool _authEnabled = false;
   bool _biometricEnabled = false;
   bool _hasBiometrics = false;
+  bool _biometricInProgress = false;
 
   bool get isAuthenticated => _isAuthenticated;
   bool get authEnabled => _authEnabled;
   bool get biometricEnabled => _biometricEnabled;
   bool get hasBiometrics => _hasBiometrics;
+  bool get isBiometricInProgress => _biometricInProgress;
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -49,6 +51,8 @@ class AuthService extends ChangeNotifier {
 
   /// Authenticate with biometrics
   Future<bool> authenticateWithBiometrics() async {
+    if (_biometricInProgress) return false;
+    _biometricInProgress = true;
     try {
       final result = await _localAuth.authenticate(
         localizedReason: 'Use your fingerprint to unlock MoneyTracker',
@@ -65,6 +69,8 @@ class AuthService extends ChangeNotifier {
     } catch (e) {
       debugPrint('Biometric auth error: $e');
       return false;
+    } finally {
+      _biometricInProgress = false;
     }
   }
 

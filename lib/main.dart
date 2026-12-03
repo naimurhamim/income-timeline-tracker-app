@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -11,7 +10,9 @@ import 'providers/account_provider.dart';
 import 'providers/entry_provider.dart';
 import 'providers/category_provider.dart';
 import 'providers/investment_provider.dart';
+import 'providers/wallet_provider.dart';
 import 'providers/theme_provider.dart';
+import 'providers/update_provider.dart';
 import 'providers/currency_provider.dart';
 import 'providers/notification_provider.dart';
 import 'screens/home_shell.dart';
@@ -27,14 +28,6 @@ Future<void> main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
-
-  // Initialize Firebase once so legacy v2.x users can auto-migrate their
-  // existing Firestore data safely into on-device SQLite.
-  try {
-    await Firebase.initializeApp();
-  } catch (e) {
-    debugPrint('Firebase init skipped: $e');
-  }
 
   // Always use local SQLite as the active on-device repository; private Google
   // Drive syncs the complete snapshot automatically when signed in.
@@ -54,10 +47,12 @@ class MoneyTrackerApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => CategoryProvider()),
         ChangeNotifierProvider(create: (_) => EntryProvider()),
         ChangeNotifierProvider(create: (_) => InvestmentProvider()),
+        ChangeNotifierProvider(create: (_) => WalletProvider()),
         ChangeNotifierProvider(create: (_) => AuthService()),
         ChangeNotifierProvider(create: (_) => CurrencyProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
         ChangeNotifierProvider(create: (_) => AccountProvider()),
+        ChangeNotifierProvider(create: (_) => UpdateProvider()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, _) {
@@ -90,7 +85,7 @@ class MoneyTrackerApp extends StatelessWidget {
   }
 }
 
-/// Initializes local storage, one-time legacy Firebase migration, and Drive sync.
+/// Initializes local storage, background Drive sync, update checks, and app lock.
 class AppInitializer extends StatefulWidget {
   const AppInitializer({super.key});
 
@@ -99,14 +94,16 @@ class AppInitializer extends StatefulWidget {
 }
 
 class _AppInitializerState extends State<AppInitializer>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _isInitialized = false;
+  DateTime? _pausedAt;
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _fadeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 650),
@@ -121,7 +118,28 @@ class _AppInitializerState extends State<AppInitializer>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _pausedAt = DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final pausedAt = _pausedAt;
+      _pausedAt = null;
+      if (_isInitialized &&
+          pausedAt != null &&
+          DateTime.now().difference(pausedAt) >= const Duration(seconds: 3)) {
+        final authService = AuthService();
+        if (authService.authEnabled &&
+            authService.isAuthenticated &&
+            !authService.isBiometricInProgress) {
+          authService.lock();
+        }
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _fadeController.dispose();
     super.dispose();
   }
@@ -136,6 +154,8 @@ class _AppInitializerState extends State<AppInitializer>
           Provider.of<EntryProvider>(context, listen: false);
       final investmentProvider =
           Provider.of<InvestmentProvider>(context, listen: false);
+      final walletProvider =
+          Provider.of<WalletProvider>(context, listen: false);
       final currencyProvider =
           Provider.of<CurrencyProvider>(context, listen: false);
       final authService = Provider.of<AuthService>(context, listen: false);
@@ -143,6 +163,8 @@ class _AppInitializerState extends State<AppInitializer>
           Provider.of<NotificationProvider>(context, listen: false);
       final accountProvider =
           Provider.of<AccountProvider>(context, listen: false);
+      final updateProvider =
+          Provider.of<UpdateProvider>(context, listen: false);
 
       await themeProvider.init();
       await currencyProvider.init();
@@ -151,28 +173,42 @@ class _AppInitializerState extends State<AppInitializer>
         categories: categoryProvider,
         entries: entryProvider,
         investments: investmentProvider,
+        wallets: walletProvider,
         currency: currencyProvider,
-      );
-
-      // Migrate any existing v2.x Firebase data locally before loading UI data.
-      await accountProvider.migrateLegacyFirebaseOnStartupIfNeeded(
-        currencyProvider: currencyProvider,
       );
 
       await categoryProvider.loadCategories();
       await entryProvider.loadAll();
       await investmentProvider.loadInvestments();
+      await walletProvider.loadWallets();
 
-      // Silent Google Drive restore/reconcile runs in background.
+      // Silent Google Drive restore/reconcile & update check run in background.
       unawaited(accountProvider.init().catchError((Object e) {
         debugPrint('Account init failed: $e');
+      }));
+      unawaited(updateProvider.checkSilently().catchError((Object e) {
+        debugPrint('Update check failed: $e');
       }));
 
       await authService.init();
 
       await notifProvider.init();
-      notifProvider.generateFromEntries(entryProvider.allUpcoming);
-      entryProvider.onEntriesChanged = notifProvider.generateFromEntries;
+      notifProvider.generateFromEntries(
+        entryProvider.allUpcoming,
+        investments: investmentProvider.allInvestments,
+      );
+      entryProvider.onEntriesChanged = (upcoming) {
+        notifProvider.generateFromEntries(
+          upcoming,
+          investments: investmentProvider.allInvestments,
+        );
+      };
+      investmentProvider.onInvestmentsChanged = (investments) {
+        notifProvider.generateFromEntries(
+          entryProvider.allUpcoming,
+          investments: investments,
+        );
+      };
 
       final notificationService = NotificationService();
       await notificationService.init();
@@ -182,6 +218,8 @@ class _AppInitializerState extends State<AppInitializer>
       }
       await notificationService
           .scheduleAllEntryNotifications(entryProvider.allUpcoming);
+      await notificationService.scheduleInvestmentValidityNotifications(
+          investmentProvider.allInvestments);
 
       if (mounted) {
         setState(() => _isInitialized = true);

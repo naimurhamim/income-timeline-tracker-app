@@ -10,6 +10,8 @@ import '../providers/entry_provider.dart';
 import '../providers/investment_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/theme_provider.dart';
+import '../providers/update_provider.dart';
+import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/entry_list_tile.dart';
@@ -24,12 +26,16 @@ class DashboardScreen extends StatefulWidget {
   final void Function(int tabIndex)? onNavigateToEntries;
   final VoidCallback? onNavigateToInvest;
   final VoidCallback? onNavigateToSettings;
+  final VoidCallback? onOpenUpdate;
+  final VoidCallback? onOpenCloudBackup;
 
   const DashboardScreen({
     super.key,
     this.onNavigateToEntries,
     this.onNavigateToInvest,
     this.onNavigateToSettings,
+    this.onOpenUpdate,
+    this.onOpenCloudBackup,
   });
 
   @override
@@ -55,14 +61,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final entryProvider = context.watch<EntryProvider>();
     final investmentProvider = context.watch<InvestmentProvider>();
+    final walletProvider = context.watch<WalletProvider>();
     final themeProvider = context.watch<ThemeProvider>();
     final notifProvider = context.watch<NotificationProvider>();
     final accountProvider = context.watch<AccountProvider>();
+    final updateProvider = context.watch<UpdateProvider>();
     final currency = context.watch<CurrencyProvider>();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      notifProvider.generateFromEntries(entryProvider.allUpcoming);
-    });
 
     final displayName = accountProvider.isSignedIn &&
             accountProvider.displayName.trim().isNotEmpty
@@ -104,6 +108,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
               onRefresh: () async {
                 await entryProvider.loadAll();
                 await investmentProvider.loadInvestments();
+                await walletProvider.loadWallets();
+                notifProvider.generateFromEntries(
+                  entryProvider.allUpcoming,
+                  investments: investmentProvider.allInvestments,
+                );
               },
               color: g.primary,
               child: CustomScrollView(
@@ -162,7 +171,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           const SizedBox(width: AppSpacing.xs),
                           _NotificationBell(
                             notifProvider: notifProvider,
+                            updateProvider: updateProvider,
+                            accountProvider: accountProvider,
                             isDark: isDark,
+                            onOpenUpdate: widget.onOpenUpdate,
+                            onOpenCloudBackup: widget.onOpenCloudBackup,
                           ),
                           const SizedBox(width: AppSpacing.xs),
                           _UserAvatarButton(
@@ -177,60 +190,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ),
 
-                  // ─── One-time Migration Banner ───
-                  if (accountProvider.migrationNotice != null)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.lg,
-                          0,
-                          AppSpacing.lg,
-                          AppSpacing.md,
-                        ),
-                        child: GlassContainer(
-                          borderRadius: AppRadius.md,
-                          blur: 0,
-                          elevated: true,
-                          borderColor: g.primary.withValues(alpha: 0.45),
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          child: Row(
-                            children: [
-                              Icon(Icons.verified_user_rounded,
-                                  color: g.primary, size: 20),
-                              const SizedBox(width: AppSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  accountProvider.migrationNotice!,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: g.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.close_rounded, size: 18),
-                                visualDensity: VisualDensity.compact,
-                                onPressed:
-                                    accountProvider.dismissMigrationNotice,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-
-                  // ─── Luminous Hero Capital + Month Summary Card ───
+                  // ─── Luminous Hero Assets + Month Summary Card ───
                   SliverToBoxAdapter(
                     child: Padding(
                       padding:
                           const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                       child: _DashboardHeroCard(
                         isDark: isDark,
-                        totalInvestedLabel: formatInvestmentAmount(
+                        totalAssetsLabel: formatInvestmentAmount(
                           currency,
-                          investmentProvider.totalInvested,
+                          investmentProvider.totalInvested +
+                              walletProvider.totalCashBalance,
                         ),
-                        investmentCount:
-                            investmentProvider.allInvestments.length,
+                        splitBreakdownLabel:
+                            'Invested: ${formatInvestmentAmount(currency, investmentProvider.totalInvested)} · Cash: ${formatInvestmentAmount(currency, walletProvider.totalCashBalance)}',
+                        assetCount:
+                            investmentProvider.allInvestments.length +
+                                walletProvider.allWallets.length,
                         thisMonthRemainingLabel: formatInvestmentAmount(
                           currency,
                           monthRemaining,
@@ -570,8 +546,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 class _DashboardHeroCard extends StatelessWidget {
   const _DashboardHeroCard({
     required this.isDark,
-    required this.totalInvestedLabel,
-    required this.investmentCount,
+    required this.totalAssetsLabel,
+    required this.splitBreakdownLabel,
+    required this.assetCount,
     required this.thisMonthRemainingLabel,
     required this.thisMonthReceivedLabel,
     this.onInvestTap,
@@ -580,8 +557,9 @@ class _DashboardHeroCard extends StatelessWidget {
   });
 
   final bool isDark;
-  final String totalInvestedLabel;
-  final int investmentCount;
+  final String totalAssetsLabel;
+  final String splitBreakdownLabel;
+  final int assetCount;
   final String thisMonthRemainingLabel;
   final String thisMonthReceivedLabel;
   final VoidCallback? onInvestTap;
@@ -635,7 +613,7 @@ class _DashboardHeroCard extends StatelessWidget {
                     Row(
                       children: [
                         Text(
-                          'Principal Balance',
+                          'Total Assets',
                           style:
                               Theme.of(context).textTheme.labelLarge?.copyWith(
                                     color: subLabelFg,
@@ -656,7 +634,7 @@ class _DashboardHeroCard extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                '$investmentCount assets',
+                                '$assetCount ${assetCount == 1 ? 'asset' : 'assets'}',
                                 style: Theme.of(context)
                                     .textTheme
                                     .labelSmall
@@ -681,7 +659,7 @@ class _DashboardHeroCard extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        totalInvestedLabel,
+                        totalAssetsLabel,
                         style: Theme.of(context)
                             .textTheme
                             .displayLarge
@@ -689,6 +667,18 @@ class _DashboardHeroCard extends StatelessWidget {
                               color: heroFg,
                               fontWeight: FontWeight.w900,
                               letterSpacing: -1.1,
+                            ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        splitBreakdownLabel,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: subLabelFg,
+                              fontWeight: FontWeight.w700,
                             ),
                       ),
                     ),
@@ -874,11 +864,19 @@ class _UserAvatarButton extends StatelessWidget {
 
 class _NotificationBell extends StatefulWidget {
   final NotificationProvider notifProvider;
+  final UpdateProvider updateProvider;
+  final AccountProvider accountProvider;
   final bool isDark;
+  final VoidCallback? onOpenUpdate;
+  final VoidCallback? onOpenCloudBackup;
 
   const _NotificationBell({
     required this.notifProvider,
+    required this.updateProvider,
+    required this.accountProvider,
     required this.isDark,
+    this.onOpenUpdate,
+    this.onOpenCloudBackup,
   });
 
   @override
@@ -890,6 +888,11 @@ class _NotificationBellState extends State<_NotificationBell>
   OverlayEntry? _overlayEntry;
   final _bellKey = GlobalKey();
   late AnimationController _shakeController;
+
+  int get _badgeCount =>
+      widget.notifProvider.unseenCount +
+      (widget.updateProvider.hasUpdate ? 1 : 0) +
+      (widget.accountProvider.showSignInReminder ? 1 : 0);
 
   @override
   void initState() {
@@ -903,7 +906,7 @@ class _NotificationBellState extends State<_NotificationBell>
   @override
   void didUpdateWidget(covariant _NotificationBell old) {
     super.didUpdateWidget(old);
-    if (widget.notifProvider.unseenCount > 0 && !_shakeController.isAnimating) {
+    if (_badgeCount > 0 && !_shakeController.isAnimating) {
       _shakeController.forward(from: 0);
     }
   }
@@ -941,6 +944,10 @@ class _NotificationBellState extends State<_NotificationBell>
         anchorY: offset.dy + size.height + 6,
         isDark: widget.isDark,
         notifProvider: widget.notifProvider,
+        updateProvider: widget.updateProvider,
+        accountProvider: widget.accountProvider,
+        onOpenUpdate: widget.onOpenUpdate,
+        onOpenCloudBackup: widget.onOpenCloudBackup,
         onDismiss: _removeOverlay,
       ),
     );
@@ -949,7 +956,7 @@ class _NotificationBellState extends State<_NotificationBell>
 
   @override
   Widget build(BuildContext context) {
-    final count = widget.notifProvider.unseenCount;
+    final count = _badgeCount;
 
     return AnimatedBuilder(
       animation: _shakeController,
@@ -977,13 +984,21 @@ class _NotificationPopup extends StatelessWidget {
   final double anchorY;
   final bool isDark;
   final NotificationProvider notifProvider;
+  final UpdateProvider updateProvider;
+  final AccountProvider accountProvider;
+  final VoidCallback? onOpenUpdate;
+  final VoidCallback? onOpenCloudBackup;
   final VoidCallback onDismiss;
 
   const _NotificationPopup({
     required this.anchorY,
     required this.isDark,
     required this.notifProvider,
+    required this.updateProvider,
+    required this.accountProvider,
     required this.onDismiss,
+    this.onOpenUpdate,
+    this.onOpenCloudBackup,
   });
 
   @override
@@ -992,6 +1007,14 @@ class _NotificationPopup extends StatelessWidget {
     final popupWidth = min(screenWidth - 32.0, 480.0);
     final left = (screenWidth - popupWidth) / 2;
     final g = context.glass;
+    final updateInfo = updateProvider.availableUpdate;
+    final showDrivePrompt =
+        accountProvider.isAvailable && !accountProvider.isSignedIn;
+    final totalBadge = notifProvider.unseenCount +
+        (updateInfo != null ? 1 : 0) +
+        (accountProvider.showSignInReminder ? 1 : 0);
+    final hasAnyItem =
+        notifProvider.items.isNotEmpty || updateInfo != null || showDrivePrompt;
 
     return Stack(
       children: [
@@ -1011,7 +1034,7 @@ class _NotificationPopup extends StatelessWidget {
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                 child: Container(
-                  constraints: const BoxConstraints(maxHeight: 380),
+                  constraints: const BoxConstraints(maxHeight: 420),
                   decoration: BoxDecoration(
                     color: g.glassFillElevated,
                     borderRadius: BorderRadius.circular(22),
@@ -1046,7 +1069,7 @@ class _NotificationPopup extends StatelessWidget {
                               ),
                             ),
                             const Spacer(),
-                            if (notifProvider.unseenCount > 0)
+                            if (totalBadge > 0)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 8, vertical: 3),
@@ -1055,7 +1078,7 @@ class _NotificationPopup extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
-                                  '${notifProvider.unseenCount} new',
+                                  '$totalBadge new',
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -1067,7 +1090,124 @@ class _NotificationPopup extends StatelessWidget {
                         ),
                       ),
                       Divider(height: 1, color: g.border),
-                      if (notifProvider.items.isEmpty)
+                      if (updateInfo != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                          child: InkWell(
+                            onTap: () {
+                              onDismiss();
+                              onOpenUpdate?.call();
+                            },
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: g.primarySoft,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: g.primary.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.system_update_rounded,
+                                    size: 22,
+                                    color: g.primary,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Update Available · v${updateInfo.latestVersion}',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: g.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Tap to open Settings -> Check for Updates',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: g.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: g.primary,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (showDrivePrompt)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                          child: InkWell(
+                            onTap: () {
+                              accountProvider.dismissSignInReminder();
+                              onDismiss();
+                              onOpenCloudBackup?.call();
+                            },
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: g.surfaceSubtle,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: g.glassBorder),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.cloud_outlined,
+                                    size: 22,
+                                    color: g.primary,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Google Drive Backup Off',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: g.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Sign in anytime to auto-backup privately',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: g.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: g.textSecondary,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (!hasAnyItem)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 32),
                           child: Column(
@@ -1088,7 +1228,7 @@ class _NotificationPopup extends StatelessWidget {
                             ],
                           ),
                         )
-                      else
+                      else if (notifProvider.items.isNotEmpty)
                         Flexible(
                           child: ListView.separated(
                             shrinkWrap: true,
@@ -1219,12 +1359,16 @@ class _NotificationTile extends StatelessWidget {
   Color _typeColor(bool isDark) {
     switch (item.type) {
       case 'overdue':
+      case 'inv_matured':
         return AppColors.error;
       case 'today':
+      case 'inv_today':
         return AppColors.success;
       case '3day':
+      case 'inv_7day':
         return AppColors.warning;
       case '7day':
+      case 'inv_30day':
         return AppColors.info;
       default:
         return AppColors.adaptiveColor(AppColors.primaryTeal, isDark);

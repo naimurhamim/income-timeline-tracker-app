@@ -4,6 +4,7 @@ import '../data/data_repository.dart';
 import 'category.dart';
 import 'entry.dart';
 import 'investment.dart';
+import 'wallet.dart';
 
 /// Complete, self-contained MoneyTracker backup snapshot for Google Drive
 /// (`appDataFolder`) and offline JSON Export/Import.
@@ -12,12 +13,13 @@ class CloudBackupPayload {
   static const String backupAppId = 'money_tracker';
 
   const CloudBackupPayload({
-    this.schemaVersion = 3,
+    this.schemaVersion = 4,
     required this.updatedAt,
     this.currencyCode = 'BDT',
     required this.categories,
     required this.entries,
     required this.investments,
+    this.wallets = const [],
   });
 
   final int schemaVersion;
@@ -26,10 +28,12 @@ class CloudBackupPayload {
   final List<CategoryModel> categories;
   final List<EntryModel> entries;
   final List<InvestmentModel> investments;
+  final List<WalletModel> wallets;
 
   bool get isMeaningfullyEmpty =>
       entries.isEmpty &&
       investments.isEmpty &&
+      wallets.isEmpty &&
       categories.where((c) => !c.isDefault).isEmpty;
 
   Map<String, dynamic> toBackupJson() {
@@ -44,6 +48,7 @@ class CloudBackupPayload {
       'categories': categories.map((c) => c.toMap()).toList(),
       'entries': entries.map((e) => e.toMap()).toList(),
       'investments': investments.map((i) => i.toMap()).toList(),
+      'wallets': wallets.map((w) => w.toMap()).toList(),
     };
   }
 
@@ -55,7 +60,7 @@ class CloudBackupPayload {
     return jsonEncode(map);
   }
 
-  /// Parses v2 (legacy) or v3 MoneyTracker JSON backups cleanly.
+  /// Parses v2 (legacy), v3, or v4 MoneyTracker JSON backups cleanly.
   factory CloudBackupPayload.fromBackupJson(Map<String, dynamic> map) {
     final appTag = map['app']?.toString();
     if (appTag != null && appTag.isNotEmpty && appTag != backupAppId) {
@@ -64,7 +69,8 @@ class CloudBackupPayload {
 
     final hasSection = map['entries'] is List ||
         map['categories'] is List ||
-        map['investments'] is List;
+        map['investments'] is List ||
+        map['wallets'] is List;
     if (!hasSection) {
       throw const FormatException('This is not a Money Tracker backup file.');
     }
@@ -106,6 +112,18 @@ class CloudBackupPayload {
       }
     }
 
+    final rawWallets = map['wallets'] as List<dynamic>? ?? const [];
+    final wallets = <WalletModel>[];
+    for (final raw in rawWallets) {
+      if (raw is Map) {
+        try {
+          wallets.add(WalletModel.fromMap(Map<String, dynamic>.from(raw)));
+        } catch (e) {
+          debugPrint('Skipping invalid wallet during parse: $e');
+        }
+      }
+    }
+
     final rawVersion = map['schemaVersion'] ?? map['version'];
     final schemaVersion = rawVersion is num ? rawVersion.toInt() : 2;
     final parsedUpdated =
@@ -121,6 +139,7 @@ class CloudBackupPayload {
       categories: categories,
       entries: entries,
       investments: investments,
+      wallets: wallets,
     );
   }
 
@@ -140,9 +159,11 @@ class CloudBackupPayload {
       existing: local.categories,
       existingEntries: local.entries,
       existingInvestments: local.investments,
+      existingWallets: local.wallets,
       incomingCategories: categories,
       incomingEntries: entries,
       incomingInvestments: investments,
+      incomingWallets: wallets,
     );
 
     final categoryById = <String, CategoryModel>{
@@ -172,6 +193,16 @@ class CloudBackupPayload {
       }
     }
 
+    final walletById = <String, WalletModel>{
+      for (final w in local.wallets) w.id: w,
+    };
+    for (final w in merged.wallets) {
+      final existing = walletById[w.id];
+      if (existing == null || !existing.updatedAt.isAfter(w.updatedAt)) {
+        walletById[w.id] = w;
+      }
+    }
+
     final cloudIsNewer = updatedAt.isAfter(local.updatedAt);
     final String resolvedCurrency;
     if (currencyCode.isNotEmpty &&
@@ -195,16 +226,22 @@ class CloudBackupPayload {
         final cmp = b.investedDate.compareTo(a.investedDate);
         return cmp != 0 ? cmp : b.createdAt.compareTo(a.createdAt);
       });
+    final mergedWallets = walletById.values.toList()
+      ..sort((a, b) {
+        final cmp = b.balance.compareTo(a.balance);
+        return cmp != 0 ? cmp : b.createdAt.compareTo(a.createdAt);
+      });
     final mergedCategories = categoryById.values.toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
     return CloudBackupPayload(
-      schemaVersion: 3,
+      schemaVersion: 4,
       updatedAt: DateTime.now(),
       currencyCode: resolvedCurrency,
       categories: mergedCategories,
       entries: mergedEntries,
       investments: mergedInvestments,
+      wallets: mergedWallets,
     );
   }
 
@@ -219,12 +256,16 @@ class CloudBackupPayload {
     final sortedInvestments = investments.map((i) => i.toMap()).toList()
       ..sort((a, b) =>
           (a['id']?.toString() ?? '').compareTo(b['id']?.toString() ?? ''));
+    final sortedWallets = wallets.map((w) => w.toMap()).toList()
+      ..sort((a, b) =>
+          (a['id']?.toString() ?? '').compareTo(b['id']?.toString() ?? ''));
 
     return jsonEncode({
       'currency': currencyCode,
       'categories': sortedCategories,
       'entries': sortedEntries,
       'investments': sortedInvestments,
+      'wallets': sortedWallets,
     });
   }
 }

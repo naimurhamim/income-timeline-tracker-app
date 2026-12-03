@@ -221,6 +221,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
   late String _selectedIcon;
   late String _selectedColor;
   late DateTime _selectedDate;
+  DateTime? _validityDate;
   late double _amount;
   final List<InvestmentTypePreset> _sessionCustomTypes = [];
 
@@ -237,6 +238,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
       _selectedIcon = existing.icon;
       _selectedColor = existing.color;
       _selectedDate = existing.investedDate;
+      _validityDate = existing.validityDate;
       _amount = existing.amount;
     } else {
       final first = InvestmentModel.defaultTypes.first;
@@ -244,6 +246,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
       _selectedIcon = first.icon;
       _selectedColor = first.color;
       _selectedDate = DateTime.now();
+      _validityDate = null;
       _amount = 0;
     }
   }
@@ -295,6 +298,20 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     );
     if (picked != null && mounted) {
       setState(() => _selectedDate = picked);
+    }
+  }
+
+  Future<void> _pickValidityDate() async {
+    final now = DateTime.now();
+    final fallbackBase = _selectedDate.isAfter(now) ? _selectedDate : now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _validityDate ?? fallbackBase.add(const Duration(days: 365)),
+      firstDate: DateTime(1990),
+      lastDate: DateTime(2150),
+    );
+    if (picked != null && mounted) {
+      setState(() => _validityDate = picked);
     }
   }
 
@@ -514,6 +531,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
         icon: _selectedIcon,
         color: _selectedColor,
         investedDate: _selectedDate,
+        validityDate: _validityDate,
         notes: notes,
         updatedAt: DateTime.now(),
       );
@@ -550,6 +568,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
       icon: _selectedIcon,
       color: _selectedColor,
       investedDate: _selectedDate,
+      validityDate: _validityDate,
       notes: notes,
     );
     await provider.addInvestment(investment);
@@ -668,6 +687,15 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                                 Icons.calendar_today_rounded),
                             const SizedBox(height: 8),
                             _buildDatePicker(theme, g),
+                            const SizedBox(height: 20),
+                            _buildLabel(
+                              theme,
+                              g,
+                              'Validity / Maturity Date (Optional)',
+                              Icons.event_available_rounded,
+                            ),
+                            const SizedBox(height: 8),
+                            _buildValidityDatePicker(theme, g),
                             const SizedBox(height: 20),
                             _buildLabel(theme, g, 'Notes (Optional)',
                                 Icons.notes_rounded),
@@ -1011,6 +1039,75 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
               size: 16, color: g.textSecondary),
         ],
       ),
+    );
+  }
+
+  Widget _buildValidityDatePicker(ThemeData theme, GlassTokens g) {
+    final hasValidity = _validityDate != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GlassContainer(
+          borderRadius: AppRadius.md,
+          blur: 0,
+          elevated: true,
+          onTap: _pickValidityDate,
+          padding: EdgeInsets.fromLTRB(18, hasValidity ? 8 : 16, 10, hasValidity ? 8 : 16),
+          child: Row(
+            children: [
+              Icon(
+                Icons.event_available_rounded,
+                color: hasValidity ? g.primary : g.textSecondary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  hasValidity
+                      ? DateFormat('EEEE, dd MMMM yyyy').format(_validityDate!)
+                      : 'No maturity date (Tap to set)',
+                  style: hasValidity
+                      ? theme.textTheme.bodyLarge
+                      : theme.textTheme.bodyMedium?.copyWith(
+                          color: g.textSecondary,
+                        ),
+                ),
+              ),
+              if (hasValidity)
+                IconButton(
+                  tooltip: 'Clear maturity date',
+                  onPressed: () => setState(() => _validityDate = null),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 19,
+                    color: g.textSecondary,
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 16,
+                    color: g.textSecondary,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (hasValidity) ...[
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Text(
+              'You will be notified 30 days, 7 days, and on maturity day.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: g.textSecondary,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

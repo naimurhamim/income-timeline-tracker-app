@@ -6,7 +6,9 @@ import '../providers/account_provider.dart';
 import '../providers/category_provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
+import '../providers/investment_provider.dart';
 import '../providers/theme_provider.dart';
+import '../providers/update_provider.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
@@ -17,22 +19,92 @@ import '../widgets/glass_surface.dart';
 import 'pin_setup_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({
+    super.key,
+    this.openUpdateSignal = 0,
+    this.openCloudSignal = 0,
+  });
+
+  final int openUpdateSignal;
+  final int openCloudSignal;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _checkUpdatesKey = GlobalKey();
+  final GlobalKey _cloudSectionKey = GlobalKey();
+
   String? _expandedSection;
-  String _appVersion = '3.0.1';
+  String _appVersion = '3.1.0';
   bool _notificationsEnabled = true;
+  int _handledUpdateSignal = 0;
+  int _handledCloudSignal = 0;
 
   @override
   void initState() {
     super.initState();
     _loadVersion();
     _checkNotificationPermission();
+    _checkNavigationSignals();
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _checkNavigationSignals();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _checkNavigationSignals() {
+    if (widget.openUpdateSignal > _handledUpdateSignal) {
+      _handledUpdateSignal = widget.openUpdateSignal;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scrollToKey(_checkUpdatesKey);
+        _handleCheckForUpdates();
+      });
+    }
+    if (widget.openCloudSignal > _handledCloudSignal) {
+      _handledCloudSignal = widget.openCloudSignal;
+      setState(() => _expandedSection = 'cloud');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scrollToKey(_cloudSectionKey);
+      });
+    }
+  }
+
+  void _scrollToKey(GlobalKey key) {
+    final targetContext = key.currentContext;
+    if (targetContext != null) {
+      Scrollable.ensureVisible(
+        targetContext,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+        alignment: 0.35,
+      );
+    }
+  }
+
+  Future<void> _handleCheckForUpdates() async {
+    final updateProvider = context.read<UpdateProvider>();
+    final available = updateProvider.availableUpdate;
+    if (available != null) {
+      await UpdateService.showUpdateAvailableDialog(context, available);
+      return;
+    }
+    await UpdateService.checkForUpdate(
+      context,
+      onUpToDate: updateProvider.markUpToDate,
+    );
   }
 
   Future<void> _loadVersion() async {
@@ -84,6 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final authService = context.watch<AuthService>();
     final currencyProvider = context.watch<CurrencyProvider>();
     final account = context.watch<AccountProvider>();
+    final updateProvider = context.watch<UpdateProvider>();
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -94,6 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             constraints:
                 const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
             child: SingleChildScrollView(
+              controller: _scrollController,
               padding: EdgeInsets.fromLTRB(
                 AppSpacing.lg,
                 AppSpacing.sm,
@@ -220,7 +294,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Column(
                       children: [
                         // 1. Google Drive & Data Backup
-                        _AccordionSection(
+                        KeyedSubtree(
+                          key: _cloudSectionKey,
+                          child: _AccordionSection(
                           icon: Icons.cloud_outlined,
                           title: 'Google Drive & Data Backup',
                           subtitle: account.isSignedIn
@@ -237,6 +313,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                             child: AccountCard(),
                           ),
+                        ),
                         ),
                         const Divider(height: 1),
 
@@ -349,6 +426,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     onTap: () async {
                                       final notifService =
                                           NotificationService();
+                                      final investmentProvider =
+                                          context.read<InvestmentProvider>();
                                       final picked = await showTimePicker(
                                         context: context,
                                         initialTime: TimeOfDay(
@@ -366,6 +445,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         picked.minute,
                                         upcomingEntries:
                                             entryProvider.allUpcoming,
+                                        investments:
+                                            investmentProvider.allInvestments,
                                       );
                                       final count = await notifService
                                           .pendingNotificationCount();
@@ -403,7 +484,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                                     theme.textTheme.labelLarge,
                                               ),
                                               Text(
-                                                'Tap to customize 7d, 3d & due-day alert time',
+                                                'Tap to customize entry & maturity alert time',
                                                 style:
                                                     theme.textTheme.bodySmall,
                                               ),
@@ -460,12 +541,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     onPressed: () async {
                                       final messenger =
                                           ScaffoldMessenger.of(context);
+                                      final investmentProvider =
+                                          context.read<InvestmentProvider>();
                                       final notifService =
                                           NotificationService();
                                       await notifService.requestPermission();
                                       await notifService
                                           .scheduleAllEntryNotifications(
                                         entryProvider.allUpcoming,
+                                      );
+                                      await notifService
+                                          .scheduleInvestmentValidityNotifications(
+                                        investmentProvider.allInvestments,
                                       );
                                       final count = await notifService
                                           .pendingNotificationCount();
@@ -681,11 +768,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           subtitle: 'Version $_appVersion',
                         ),
                         const Divider(height: 1),
-                        _SettingsRow(
-                          icon: Icons.system_update_rounded,
-                          title: 'Check for Updates',
-                          subtitle: 'Verify latest release on GitHub',
-                          onTap: () => UpdateService.checkForUpdate(context),
+                        KeyedSubtree(
+                          key: _checkUpdatesKey,
+                          child: _SettingsRow(
+                            icon: Icons.system_update_rounded,
+                            title: 'Check for Updates',
+                            subtitle: updateProvider.availableUpdate != null
+                                ? 'New v${updateProvider.availableUpdate!.latestVersion} available · Tap to view & download'
+                                : 'Verify latest release on GitHub',
+                            badgeText:
+                                updateProvider.hasUpdate ? 'New' : null,
+                            onTap: _handleCheckForUpdates,
+                          ),
                         ),
                         const Divider(height: 1),
                         const _AboutInfoRow(
@@ -1144,6 +1238,7 @@ class _SettingsRow extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.quarterTurns = 0,
+    this.badgeText,
   });
 
   final IconData icon;
@@ -1151,6 +1246,7 @@ class _SettingsRow extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
   final double quarterTurns;
+  final String? badgeText;
 
   @override
   Widget build(BuildContext context) {
@@ -1196,6 +1292,25 @@ class _SettingsRow extends StatelessWidget {
                 ],
               ),
             ),
+            if (badgeText != null) ...[
+              const SizedBox(width: AppSpacing.xs),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: g.primary,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  badgeText!,
+                  style: textTheme.labelSmall?.copyWith(
+                    color: g.onPrimary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+            ],
             AnimatedRotation(
               turns: quarterTurns,
               duration: const Duration(milliseconds: 180),
