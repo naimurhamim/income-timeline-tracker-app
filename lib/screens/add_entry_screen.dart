@@ -32,6 +32,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   String? _recurringType;
   bool _hasRecurringEndDate = false;
   DateTime? _recurringEndDate;
+  DateTime? _receivedDate;
 
   bool get isEditing => widget.editEntry != null;
 
@@ -52,6 +53,9 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
       if (e.recurringEndDate != null) {
         _hasRecurringEndDate = true;
         _recurringEndDate = e.recurringEndDate;
+      }
+      if (e.isReceived) {
+        _receivedDate = e.receivedDate ?? e.expectedDate;
       }
     }
   }
@@ -139,6 +143,17 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                                 Icons.calendar_today_rounded),
                             const SizedBox(height: 8),
                             _buildDatePicker(theme, g),
+                            if (isEditing && widget.editEntry!.isReceived) ...[
+                              const SizedBox(height: 20),
+                              _buildLabel(
+                                theme,
+                                g,
+                                'Received Date',
+                                Icons.event_available_rounded,
+                              ),
+                              const SizedBox(height: 8),
+                              _buildReceivedDatePicker(theme, g),
+                            ],
                             const SizedBox(height: 20),
                             _buildLabel(
                                 theme, g, 'Category', Icons.category_rounded),
@@ -325,6 +340,30 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
           const SizedBox(width: 12),
           Text(
             DateFormat('EEEE, dd MMMM yyyy').format(_selectedDate),
+            style: theme.textTheme.bodyLarge,
+          ),
+          const Spacer(),
+          Icon(Icons.arrow_forward_ios_rounded,
+              size: 16, color: g.textSecondary),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReceivedDatePicker(ThemeData theme, GlassTokens g) {
+    final displayDate = _receivedDate ?? DateTime.now();
+    return GlassContainer(
+      borderRadius: AppRadius.md,
+      blur: 0,
+      elevated: true,
+      onTap: _pickReceivedDate,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      child: Row(
+        children: [
+          Icon(Icons.event_available_rounded, color: g.success),
+          const SizedBox(width: 12),
+          Text(
+            DateFormat('EEEE, dd MMMM yyyy').format(displayDate),
             style: theme.textTheme.bodyLarge,
           ),
           const Spacer(),
@@ -574,10 +613,14 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
             elevated: true,
             borderColor: g.primary.withValues(alpha: 0.45),
             onTap: () async {
+              final firstAllowed = DateTime(2020);
+              final candidate = _recurringEndDate ?? DateTime.now();
+              final safeInitial =
+                  candidate.isBefore(firstAllowed) ? firstAllowed : candidate;
               final picked = await showDatePicker(
                 context: context,
-                initialDate: _recurringEndDate ?? DateTime.now(),
-                firstDate: DateTime.now(),
+                initialDate: safeInitial,
+                firstDate: firstAllowed,
                 lastDate: DateTime(2100),
               );
               if (picked != null && mounted) {
@@ -625,14 +668,33 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   }
 
   Future<void> _pickDate() async {
+    final firstAllowed = DateTime(2020);
+    final safeInitial =
+        _selectedDate.isBefore(firstAllowed) ? firstAllowed : _selectedDate;
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020),
+      initialDate: safeInitial,
+      firstDate: firstAllowed,
       lastDate: DateTime(2100),
     );
     if (picked != null && mounted) {
       setState(() => _selectedDate = picked);
+    }
+  }
+
+  Future<void> _pickReceivedDate() async {
+    final firstAllowed = DateTime(2020);
+    final candidate = _receivedDate ?? DateTime.now();
+    final safeInitial =
+        candidate.isBefore(firstAllowed) ? firstAllowed : candidate;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: safeInitial,
+      firstDate: firstAllowed,
+      lastDate: DateTime(2100),
+    );
+    if (picked != null && mounted) {
+      setState(() => _receivedDate = picked);
     }
   }
 
@@ -668,7 +730,9 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
       recurringEndDate:
           (_isRecurring && _hasRecurringEndDate) ? _recurringEndDate : null,
       isReceived: widget.editEntry?.isReceived ?? false,
-      receivedDate: widget.editEntry?.receivedDate,
+      receivedDate: (isEditing && widget.editEntry!.isReceived)
+          ? _receivedDate
+          : widget.editEntry?.receivedDate,
       parentId: widget.editEntry?.parentId,
       createdAt: widget.editEntry?.createdAt,
     );

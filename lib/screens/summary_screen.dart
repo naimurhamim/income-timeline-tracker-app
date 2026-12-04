@@ -146,7 +146,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
                             theme,
                             g,
                             isDark,
-                            'Est. This Year',
+                            _selectedYear == DateTime.now().year
+                                ? 'Est. This Year'
+                                : 'Est. $_selectedYear',
                             currencyFormat.format(
                               entryProvider
                                   .getEstimatedYearlyTotal(_selectedYear),

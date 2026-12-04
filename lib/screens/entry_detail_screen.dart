@@ -7,6 +7,7 @@ import '../providers/entry_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/mark_received_dialog.dart';
 import 'add_entry_screen.dart';
 
 class EntryDetailScreen extends StatelessWidget {
@@ -365,9 +366,15 @@ class EntryDetailScreen extends StatelessWidget {
       width: double.infinity,
       height: 54,
       child: FilledButton.icon(
-        onPressed: () {
-          provider.markReceived(entry.id);
-          Navigator.pop(context);
+        onPressed: () async {
+          final confirmed = await showMarkReceivedDialog(
+            context,
+            provider: provider,
+            entry: entry,
+          );
+          if (confirmed && context.mounted) {
+            Navigator.pop(context);
+          }
         },
         icon: const Icon(Icons.check_rounded),
         label: const Text('Mark as Received'),

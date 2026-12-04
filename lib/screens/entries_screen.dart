@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../models/entry.dart';
 import '../providers/category_provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
@@ -10,6 +11,7 @@ import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/entry_list_tile.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/mark_received_dialog.dart';
 import 'add_entry_screen.dart';
 import 'entry_detail_screen.dart';
 
@@ -281,7 +283,7 @@ class EntriesScreenState extends State<EntriesScreen>
   }
 
   Widget _buildEntryList(
-    List entries,
+    List<EntryModel> entries,
     EntryProvider provider,
     ThemeData theme, {
     required bool wide,
@@ -382,7 +384,11 @@ class EntriesScreenState extends State<EntriesScreen>
                   if (entry.isReceived) {
                     provider.markUnreceived(entry.id);
                   } else {
-                    provider.markReceived(entry.id);
+                    showMarkReceivedDialog(
+                      context,
+                      provider: provider,
+                      entry: entry,
+                    );
                   }
                 },
                 backgroundColor: AppColors.success,
@@ -432,7 +438,13 @@ class EntriesScreenState extends State<EntriesScreen>
               ),
             ),
             onMarkReceived: () {
-              if (!entry.isReceived) provider.markReceived(entry.id);
+              if (!entry.isReceived) {
+                showMarkReceivedDialog(
+                  context,
+                  provider: provider,
+                  entry: entry,
+                );
+              }
             },
           ),
         );

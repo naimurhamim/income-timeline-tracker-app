@@ -207,7 +207,7 @@ class UpdateService {
         return info.version.trim();
       }
     } catch (_) {}
-    return '3.1.0';
+    return '3.1.1';
   }
 
   /// Compares two semantic version strings (e.g. "v3.0.0" vs "2.1.0+7").

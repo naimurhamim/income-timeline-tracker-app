@@ -49,32 +49,46 @@ class EntryProvider extends ChangeNotifier {
   /// All upcoming entries ignoring search and filter.
   List<EntryModel> get allUpcoming => _allUpcoming;
 
-  double get estimatedNext3MonthsTotal {
-    final now = DateTime.now();
-    final endDate = DateTime(now.year, now.month + 3, now.day, 23, 59, 59);
+  double get estimatedNext3MonthsTotal =>
+      estimatedNext3MonthsTotalFor(DateTime.now());
+
+  double estimatedNext3MonthsTotalFor(DateTime now) {
+    final startDate = DateTime(now.year, now.month, now.day);
+    final clampedEnd = EntryModel.addMonthsClamped(startDate, 3);
+    final endDate = DateTime(
+      clampedEnd.year,
+      clampedEnd.month,
+      clampedEnd.day,
+      23,
+      59,
+      59,
+      999,
+    );
+    bool inWindow(DateTime d) =>
+        !d.isBefore(startDate) && !d.isAfter(endDate);
+
     double total = 0.0;
-    
-    for (var entry in _allUpcoming) {
-      // Add non-recurring entries that fall within the window
+    for (final entry in _allUpcoming) {
       if (!entry.isRecurring) {
-        if (entry.expectedDate.isBefore(endDate) || entry.expectedDate.isAtSameMomentAs(endDate)) {
+        if (inWindow(entry.expectedDate)) {
           total += entry.amount;
         }
         continue;
       }
-      
-      // For recurring: add current expected date if within window
-      if (entry.expectedDate.isBefore(endDate) || entry.expectedDate.isAtSameMomentAs(endDate)) {
+
+      if (inWindow(entry.expectedDate)) {
         total += entry.amount;
       }
-      
-      // Then project future recurring occurrences
+
       if (entry.recurringType != null) {
         DateTime? nextDate = entry.getNextRecurringDate();
-        while (nextDate != null && (nextDate.isBefore(endDate) || nextDate.isAtSameMomentAs(endDate))) {
-          total += entry.amount;
-          final temp = entry.copyWith(expectedDate: nextDate);
-          nextDate = temp.getNextRecurringDate();
+        while (nextDate != null && !nextDate.isAfter(endDate)) {
+          if (!nextDate.isBefore(startDate)) {
+            total += entry.amount;
+          }
+          final prev = nextDate;
+          nextDate = entry.copyWith(expectedDate: nextDate).getNextRecurringDate();
+          if (nextDate != null && !nextDate.isAfter(prev)) break;
         }
       }
     }
@@ -114,29 +128,79 @@ class EntryProvider extends ChangeNotifier {
         .fold(0.0, (sum, e) => sum + e.amount);
   }
 
-  double get thisMonthRemaining {
-    final now = DateTime.now();
-    return _allUpcoming
-        .where((e) =>
-            e.expectedDate.isBefore(DateTime(now.year, now.month + 1, 1)))
+  double get thisMonthRemaining => thisMonthRemainingFor(DateTime.now());
+
+  double thisMonthRemainingFor(DateTime now) {
+    final monthStart = DateTime(now.year, now.month, 1);
+    final nextMonthStart = DateTime(now.year, now.month + 1, 1);
+    bool inThisMonth(DateTime d) =>
+        !d.isBefore(monthStart) && d.isBefore(nextMonthStart);
+
+    double total = 0.0;
+    for (final entry in _allUpcoming) {
+      if (!entry.isRecurring) {
+        if (inThisMonth(entry.expectedDate)) {
+          total += entry.amount;
+        }
+        continue;
+      }
+
+      if (inThisMonth(entry.expectedDate)) {
+        total += entry.amount;
+      }
+
+      if (entry.recurringType != null) {
+        DateTime? nextDate = entry.getNextRecurringDate();
+        while (nextDate != null && nextDate.isBefore(nextMonthStart)) {
+          if (!nextDate.isBefore(monthStart)) {
+            total += entry.amount;
+          }
+          final prev = nextDate;
+          nextDate = entry.copyWith(expectedDate: nextDate).getNextRecurringDate();
+          if (nextDate != null && !nextDate.isAfter(prev)) break;
+        }
+      }
+    }
+    return total;
+  }
+
+  double get thisMonthReceived => thisMonthReceivedFor(DateTime.now());
+
+  double thisMonthReceivedFor(DateTime now) {
+    return _allReceived
+        .where((e) {
+          final rDate = e.receivedDate ?? e.expectedDate;
+          return rDate.year == now.year && rDate.month == now.month;
+        })
         .fold(0.0, (sum, e) => sum + e.amount);
   }
 
-  double get thisMonthReceived {
-    final now = DateTime.now();
-    return _allReceived
-        .where((e) =>
-            (e.receivedDate ?? e.expectedDate).year == now.year &&
-            (e.receivedDate ?? e.expectedDate).month == now.month)
+  List<EntryModel> pastMonthsOverdueEntriesFor(DateTime now) {
+    final monthStart = DateTime(now.year, now.month, 1);
+    return _allUpcoming
+        .where((e) => e.expectedDate.isBefore(monthStart))
+        .toList();
+  }
+
+  double pastMonthsOverdueTotalFor(DateTime now) {
+    return pastMonthsOverdueEntriesFor(now)
         .fold(0.0, (sum, e) => sum + e.amount);
   }
+
+  List<EntryModel> get pastMonthsOverdueEntries =>
+      pastMonthsOverdueEntriesFor(DateTime.now());
+
+  double get pastMonthsOverdueTotal =>
+      pastMonthsOverdueTotalFor(DateTime.now());
+
+  int get pastMonthsOverdueCount => pastMonthsOverdueEntries.length;
 
   bool get isLoading => _isLoading;
   String? get searchQuery => _searchQuery;
   String? get filterType => _filterType;
 
   EntryModel? get nextUpcoming =>
-      _upcomingEntries.isNotEmpty ? _upcomingEntries.first : null;
+      _allUpcoming.isNotEmpty ? _allUpcoming.first : null;
 
   EntryModel? getById(String id) {
     for (final e in _all) {
@@ -224,9 +288,10 @@ class EntryProvider extends ChangeNotifier {
     await _reloadAfterWrite();
   }
 
-  Future<void> markReceived(String id) async {
+  Future<void> markReceived(String id, {DateTime? receivedDate}) async {
     final entry = getById(id);
     if (entry == null) return;
+    final effectiveReceivedDate = receivedDate ?? DateTime.now();
 
     if (entry.isRecurring && entry.recurringType != null) {
       final nextDate = entry.getNextRecurringDate();
@@ -238,7 +303,7 @@ class EntryProvider extends ChangeNotifier {
         recurringType: null,
         recurringEndDate: null,
         isReceived: true,
-        receivedDate: DateTime.now(),
+        receivedDate: effectiveReceivedDate,
         parentId: entry.id, // link back to the recurring original
       );
       await _repo.saveEntry(receivedCopy);
@@ -259,7 +324,7 @@ class EntryProvider extends ChangeNotifier {
       // Non-recurring: simply mark as received
       await _repo.saveEntry(entry.copyWith(
         isReceived: true,
-        receivedDate: DateTime.now(),
+        receivedDate: effectiveReceivedDate,
       ));
     }
 
@@ -272,7 +337,7 @@ class EntryProvider extends ChangeNotifier {
 
     if (entry.parentId != null) {
       // This is a received snapshot of a recurring entry.
-      // Roll back the original recurring entry by one cycle.
+      // Roll back the original recurring entry by one cycle if it still exists.
       final parent = getById(entry.parentId!);
       if (parent != null) {
         final rolledBack = parent.copyWith(
@@ -281,9 +346,17 @@ class EntryProvider extends ChangeNotifier {
           receivedDate: null,
         );
         await _repo.saveEntry(rolledBack);
+        // Delete the snapshot — don't just mark unreceived (avoids duplicate)
+        await _repo.deleteEntry(id);
+      } else {
+        // Recurring parent was auto-deleted after reaching recurringEndDate;
+        // restore this snapshot as an unreceived entry instead of deleting it.
+        await _repo.saveEntry(entry.copyWith(
+          isReceived: false,
+          receivedDate: null,
+          parentId: null,
+        ));
       }
-      // Delete the snapshot — don't just mark unreceived (avoids duplicate)
-      await _repo.deleteEntry(id);
     } else {
       // Regular non-recurring entry: simply un-mark received
       await _repo.saveEntry(entry.copyWith(

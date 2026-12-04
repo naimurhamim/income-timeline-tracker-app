@@ -38,7 +38,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final GlobalKey _cloudSectionKey = GlobalKey();
 
   String? _expandedSection;
-  String _appVersion = '3.1.0';
+  String _appVersion = '3.1.1';
   bool _notificationsEnabled = true;
   int _handledUpdateSignal = 0;
   int _handledCloudSignal = 0;

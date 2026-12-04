@@ -17,6 +17,7 @@ import '../theme/glass_tokens.dart';
 import '../widgets/entry_list_tile.dart';
 import '../widgets/finance_charts.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/mark_received_dialog.dart';
 import '../widgets/upcoming_hero_card.dart';
 import 'add_entry_screen.dart';
 import 'add_investment_screen.dart';
@@ -73,7 +74,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ? accountProvider.displayName.trim()
         : 'H-AssetFlow';
 
-    final upcomingAll = entryProvider.upcomingEntries;
+    final upcomingAll = entryProvider.allUpcoming;
     final upcomingTypes = <String>{
       for (final e in upcomingAll)
         if (e.type.trim().isNotEmpty) e.type.trim(),
@@ -95,6 +96,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final monthTotal = monthRemaining + monthReceived;
     final monthProgress =
         monthTotal > 0 ? (monthReceived / monthTotal).clamp(0.0, 1.0) : 0.0;
+    final pastOverdueTotal = entryProvider.pastMonthsOverdueTotal;
+    final pastOverdueCount = entryProvider.pastMonthsOverdueCount;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -246,42 +249,91 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         elevated: true,
                         onTap: () => widget.onNavigateToEntries?.call(0),
                         padding: const EdgeInsets.all(AppSpacing.lg),
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            CircularFinanceRing(
-                              progress: monthProgress,
-                              centerValue: '${(monthProgress * 100).round()}%',
-                              centerLabel: 'Collected',
-                              size: 92,
-                              strokeWidth: 9,
-                            ),
-                            const SizedBox(width: AppSpacing.lg),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Monthly Cashflow',
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w800),
+                            Row(
+                              children: [
+                                CircularFinanceRing(
+                                  progress: monthProgress,
+                                  centerValue:
+                                      '${(monthProgress * 100).round()}%',
+                                  centerLabel: 'Collected',
+                                  size: 92,
+                                  strokeWidth: 9,
+                                ),
+                                const SizedBox(width: AppSpacing.lg),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Monthly Cashflow',
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        monthTotal > 0
+                                            ? '${formatInvestmentAmount(currency, monthReceived)} collected of ${formatInvestmentAmount(currency, monthTotal)} expected this month'
+                                            : 'No payouts scheduled for this month yet.',
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
+                                          color: g.textSecondary,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    monthTotal > 0
-                                        ? '${formatInvestmentAmount(currency, monthReceived)} collected of ${formatInvestmentAmount(currency, monthTotal)} expected this month'
-                                        : 'No payouts scheduled for this month yet.',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: g.textSecondary,
-                                      height: 1.35,
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: g.textSecondary,
+                                ),
+                              ],
+                            ),
+                            if (pastOverdueCount > 0) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: g.danger.withValues(
+                                    alpha: isDark ? 0.14 : 0.08,
+                                  ),
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.md),
+                                  border: Border.all(
+                                    color: g.danger.withValues(alpha: 0.3),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.history_rounded,
+                                      size: 16,
+                                      color: g.danger,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Overdue from past months: ${formatInvestmentAmount(currency, pastOverdueTotal)} · $pastOverdueCount ${pastOverdueCount == 1 ? 'entry' : 'entries'}',
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
+                                          color: g.danger,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              color: g.textSecondary,
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -296,9 +348,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         child: UpcomingHeroCard(
                           entry: upcomingAll.first,
                           onTap: () => _openDetail(upcomingAll.first),
-                          onMarkReceived: () => _confirmReceived(
-                            entryProvider,
-                            upcomingAll.first.id,
+                          onMarkReceived: () => showMarkReceivedDialog(
+                            context,
+                            provider: entryProvider,
+                            entry: upcomingAll.first,
                           ),
                         )
                             .animate()
@@ -413,8 +466,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             return EntryListTile(
                               entry: entry,
                               onTap: () => _openDetail(entry),
-                              onMarkReceived: () =>
-                                  _confirmReceived(entryProvider, entry.id),
+                              onMarkReceived: () => showMarkReceivedDialog(
+                                context,
+                                provider: entryProvider,
+                                entry: entry,
+                              ),
                             )
                                 .animate()
                                 .fade(
@@ -507,37 +563,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => EntryDetailScreen(entryId: entry.id),
-      ),
-    );
-  }
-
-  void _confirmReceived(EntryProvider provider, String id) {
-    final g = context.glass;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: g.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          side: BorderSide(color: g.glassBorder),
-        ),
-        title: const Text('Mark as Received?'),
-        content: const Text(
-          'This will mark the entry as received. You can undo this later.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              provider.markReceived(id);
-            },
-            child: const Text('Yes, Received'),
-          ),
-        ],
       ),
     );
   }
