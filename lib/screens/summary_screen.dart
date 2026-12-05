@@ -515,7 +515,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
 
                 SliverToBoxAdapter(
                   child: SizedBox(
-                    height: wide ? AppSpacing.xl : AppLayout.navClearance + 20,
+                    height: wide
+                        ? AppSpacing.xl
+                        : AppLayout.navBottomClearance(context, extra: 20),
                   ),
                 ),
               ],

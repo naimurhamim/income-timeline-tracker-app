@@ -5,6 +5,7 @@ import '../providers/currency_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/calculator_keyboard.dart';
 import '../widgets/glass_surface.dart';
 import 'add_investment_screen.dart';
@@ -231,7 +232,6 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
     final g = context.glass;
     final currency = context.read<CurrencyProvider>();
     final provider = context.read<WalletProvider>();
-    final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
 
     final confirmed = await showDialog<bool>(
@@ -263,15 +263,8 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
     if (confirmed != true) return;
     await provider.deleteWallet(existing.id);
     if (!mounted) return;
+    showAppToast(context, 'Deleted "${existing.title}"');
     navigator.pop();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text('Deleted "${existing.title}"'),
-        ),
-      );
   }
 
   Future<void> _save() async {
@@ -282,7 +275,6 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
     final notes = notesText.isEmpty ? null : notesText;
     final provider = context.read<WalletProvider>();
     final currency = context.read<CurrencyProvider>();
-    final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
 
     if (isEditing) {
@@ -310,7 +302,6 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
       );
       await provider.updateWallet(updated);
       if (!mounted) return;
-      navigator.pop();
 
       if (balanceChanged) {
         showAmountUpdatedSnackBar(
@@ -319,18 +310,15 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
           oldAmount: old.balance,
           newAmount: _balance,
           currency: currency,
-          messenger: messenger,
         );
       } else {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text('Updated $title'),
-            ),
-          );
+        showAppToast(
+          context,
+          'Updated $title',
+          type: AppToastType.success,
+        );
       }
+      navigator.pop();
       return;
     }
 
@@ -345,17 +333,12 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
     await provider.addWallet(wallet);
     if (!mounted) return;
     final totalAfter = provider.totalCashBalance;
+    showAppToast(
+      context,
+      'Added $title (${formatInvestmentAmount(currency, _balance)}) · Total Cash: ${formatInvestmentAmount(currency, totalAfter)}',
+      type: AppToastType.success,
+    );
     navigator.pop();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'Added $title (${formatInvestmentAmount(currency, _balance)}) · Total Cash: ${formatInvestmentAmount(currency, totalAfter)}',
-          ),
-        ),
-      );
   }
 
   @override
@@ -371,7 +354,7 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
       backgroundColor: Colors.transparent,
       body: GlassBackdrop(
         child: SafeArea(
-          bottom: false,
+          minimum: EdgeInsets.only(bottom: AppLayout.bottomSystemInset(context)),
           child: Center(
             child: ConstrainedBox(
               constraints:

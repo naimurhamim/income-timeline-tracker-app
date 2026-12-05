@@ -10,6 +10,7 @@ import '../providers/investment_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/bouncy_tap.dart';
 import '../widgets/calculator_keyboard.dart';
 import '../widgets/finance_charts.dart';
@@ -83,7 +84,6 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     required CurrencyProvider currency,
     required Future<void> Function(double newAmount) onSave,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
     final newAmount = await showCalculatorKeyboard(
       context,
       initialValue: currentAmount > 0 ? currentAmount : null,
@@ -111,7 +111,6 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
       oldAmount: currentAmount,
       newAmount: newAmount,
       currency: currency,
-      messenger: messenger,
     );
   }
 
@@ -123,7 +122,6 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     required Future<void> Function() onDelete,
   }) async {
     final g = context.glass;
-    final messenger = ScaffoldMessenger.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -150,14 +148,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     if (confirmed != true) return;
     await onDelete();
     if (!context.mounted) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text('Deleted "$itemTitle"'),
-        ),
-      );
+    showAppToast(context, 'Deleted "$itemTitle"');
   }
 
   void _openAddInvestmentScreen({InvestmentModel? edit}) {
@@ -644,7 +635,9 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
       ),
       SliverToBoxAdapter(
         child: SizedBox(
-          height: wide ? AppSpacing.xl : AppLayout.navClearance + 36,
+          height: wide
+              ? AppSpacing.xl
+              : AppLayout.navBottomClearance(context, extra: 36),
         ),
       ),
     ];
@@ -779,7 +772,9 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
       ),
       SliverToBoxAdapter(
         child: SizedBox(
-          height: wide ? AppSpacing.xl : AppLayout.navClearance + 36,
+          height: wide
+              ? AppSpacing.xl
+              : AppLayout.navBottomClearance(context, extra: 36),
         ),
       ),
     ];

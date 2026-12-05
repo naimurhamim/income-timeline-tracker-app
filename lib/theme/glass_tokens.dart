@@ -31,6 +31,24 @@ abstract final class AppLayout {
   static const double maxContentWidth = 720;
   static const double railBreakpoint = 720;
   static const double navClearance = 108;
+
+  /// Reliable bottom system navigation bar inset across 3-button, 2-button,
+  /// gesture navigation, and Android 15+ edge-to-edge windows.
+  static double bottomSystemInset(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    return mq.viewPadding.bottom > mq.padding.bottom
+        ? mq.viewPadding.bottom
+        : mq.padding.bottom;
+  }
+
+  /// Bottom clearance required by scrollable tab bodies above the floating
+  /// navigation dock and Android system navigation bar.
+  static double navBottomClearance(
+    BuildContext context, {
+    double extra = 24,
+  }) {
+    return navClearance + bottomSystemInset(context) + extra;
+  }
 }
 
 /// Semantic color + glassmorphism tokens tailored to H-AssetFlow's palette.

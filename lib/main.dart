@@ -28,6 +28,7 @@ Future<void> main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
   // Always use local SQLite as the active on-device repository; private Google
   // Drive syncs the complete snapshot automatically when signed in.
@@ -68,11 +69,17 @@ class MoneyTrackerApp extends StatelessWidget {
                 dark
                     ? SystemUiOverlayStyle.light.copyWith(
                         statusBarColor: Colors.transparent,
-                        systemNavigationBarColor: AppColors.backgroundDark,
+                        systemNavigationBarColor: Colors.transparent,
+                        systemNavigationBarDividerColor: Colors.transparent,
+                        systemNavigationBarIconBrightness: Brightness.light,
+                        systemNavigationBarContrastEnforced: true,
                       )
                     : SystemUiOverlayStyle.dark.copyWith(
                         statusBarColor: Colors.transparent,
-                        systemNavigationBarColor: AppColors.backgroundLight,
+                        systemNavigationBarColor: Colors.transparent,
+                        systemNavigationBarDividerColor: Colors.transparent,
+                        systemNavigationBarIconBrightness: Brightness.dark,
+                        systemNavigationBarContrastEnforced: true,
                       ),
               );
               return child ?? const SizedBox.shrink();
@@ -128,9 +135,11 @@ class _AppInitializerState extends State<AppInitializer>
           pausedAt != null &&
           DateTime.now().difference(pausedAt) >= const Duration(seconds: 3)) {
         final authService = AuthService();
+        final accountBusy = mounted && context.read<AccountProvider>().isBusy;
         if (authService.authEnabled &&
             authService.isAuthenticated &&
-            !authService.isBiometricInProgress) {
+            !authService.isBiometricInProgress &&
+            !accountBusy) {
           authService.lock();
         }
       }
@@ -168,6 +177,7 @@ class _AppInitializerState extends State<AppInitializer>
 
       await themeProvider.init();
       await currencyProvider.init();
+      await authService.init();
 
       accountProvider.bindProviders(
         categories: categoryProvider,
@@ -175,6 +185,8 @@ class _AppInitializerState extends State<AppInitializer>
         investments: investmentProvider,
         wallets: walletProvider,
         currency: currencyProvider,
+        auth: authService,
+        notifications: notifProvider,
       );
 
       await categoryProvider.loadCategories();
@@ -189,8 +201,6 @@ class _AppInitializerState extends State<AppInitializer>
       unawaited(updateProvider.checkSilently().catchError((Object e) {
         debugPrint('Update check failed: $e');
       }));
-
-      await authService.init();
 
       await notifProvider.init();
       notifProvider.generateFromEntries(

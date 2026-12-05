@@ -291,7 +291,12 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             border: Border(top: BorderSide(color: g.glassBorder, width: 1.2)),
           ),
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            10,
+            16,
+            16 + AppLayout.bottomSystemInset(context),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

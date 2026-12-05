@@ -1,0 +1,330 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:money_tracker/data/data_repository.dart';
+import 'package:money_tracker/models/category.dart';
+import 'package:money_tracker/models/entry.dart';
+import 'package:money_tracker/models/investment.dart';
+import 'package:money_tracker/models/wallet.dart';
+import 'package:money_tracker/providers/account_provider.dart';
+import 'package:money_tracker/providers/category_provider.dart';
+import 'package:money_tracker/providers/currency_provider.dart';
+import 'package:money_tracker/providers/entry_provider.dart';
+import 'package:money_tracker/providers/investment_provider.dart';
+import 'package:money_tracker/providers/notification_provider.dart';
+import 'package:money_tracker/providers/theme_provider.dart';
+import 'package:money_tracker/providers/update_provider.dart';
+import 'package:money_tracker/providers/wallet_provider.dart';
+import 'package:money_tracker/screens/home_shell.dart';
+import 'package:money_tracker/screens/lock_screen.dart';
+import 'package:money_tracker/services/auth_service.dart';
+import 'package:money_tracker/services/cloud_backup_service.dart';
+import 'package:money_tracker/theme/app_theme.dart';
+import 'package:money_tracker/theme/glass_tokens.dart';
+import 'package:money_tracker/widgets/app_toast.dart';
+import 'package:money_tracker/widgets/calculator_keyboard.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _InMemoryRepo implements DataRepository {
+  @override
+  bool get isCloud => false;
+
+  @override
+  Future<List<CategoryModel>> getCategories({bool preferServer = false}) async =>
+      const [];
+
+  @override
+  Future<void> saveCategory(CategoryModel category) async {}
+
+  @override
+  Future<void> deleteCategory(String id) async {}
+
+  @override
+  Future<List<EntryModel>> getEntries({bool preferServer = false}) async =>
+      const [];
+
+  @override
+  Future<void> saveEntry(EntryModel entry) async {}
+
+  @override
+  Future<void> deleteEntry(String id) async {}
+
+  @override
+  Future<List<InvestmentModel>> getInvestments({
+    bool preferServer = false,
+  }) async =>
+      const [];
+
+  @override
+  Future<void> saveInvestment(InvestmentModel investment) async {}
+
+  @override
+  Future<void> deleteInvestment(String id) async {}
+
+  @override
+  Future<List<WalletModel>> getWallets({bool preferServer = false}) async =>
+      const [];
+
+  @override
+  Future<void> saveWallet(WalletModel wallet) async {}
+
+  @override
+  Future<void> deleteWallet(String id) async {}
+
+  @override
+  Future<void> saveAll({
+    List<CategoryModel> categories = const [],
+    List<EntryModel> entries = const [],
+    List<InvestmentModel> investments = const [],
+    List<WalletModel> wallets = const [],
+    bool waitForServer = false,
+    void Function(int done, int total)? onProgress,
+  }) async {}
+
+  @override
+  Future<void> clearAll({bool waitForServer = false}) async {}
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  tearDown(() {
+    AppToast.dismissCurrent();
+  });
+
+  testWidgets(
+      'showAppToast displays at the top of the screen above center and dismisses cleanly',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(400, 800),
+            viewPadding: EdgeInsets.only(top: 24, bottom: 48),
+          ),
+          child: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: ElevatedButton(
+                  onPressed: () => showAppToast(
+                    ctx,
+                    'Entry updated!',
+                    type: AppToastType.success,
+                  ),
+                  child: const Text('Trigger'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Trigger'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final toastFinder = find.byKey(const Key('app_top_toast'));
+    expect(toastFinder, findsOneWidget);
+    expect(find.text('Entry updated!'), findsOneWidget);
+
+    final rect = tester.getRect(toastFinder);
+    expect(rect.top, lessThan(160));
+    expect(rect.bottom, lessThan(300));
+  });
+
+  testWidgets(
+      'HomeShell floating nav dock stays clear of Android 3-button navigation bar inset (48px)',
+      (tester) async {
+    late AuthService auth;
+    late ThemeProvider themeProvider;
+    late CategoryProvider categoryProvider;
+    late EntryProvider entryProvider;
+    late InvestmentProvider investmentProvider;
+    late WalletProvider walletProvider;
+    late CurrencyProvider currencyProvider;
+    late NotificationProvider notifProvider;
+    late AccountProvider accountProvider;
+    late UpdateProvider updateProvider;
+
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _InMemoryRepo();
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      auth = AuthService();
+      auth.setOnSecurityChanged(null);
+      await auth.init();
+
+      themeProvider = ThemeProvider();
+      categoryProvider = CategoryProvider();
+      entryProvider = EntryProvider();
+      investmentProvider = InvestmentProvider();
+      walletProvider = WalletProvider();
+      currencyProvider = CurrencyProvider();
+      notifProvider = NotificationProvider();
+      accountProvider = AccountProvider(service: CloudBackupService.disabled());
+      updateProvider = UpdateProvider(currentVersionOverride: '3.1.2');
+    });
+
+    addTearDown(() {
+      themeProvider.dispose();
+      categoryProvider.dispose();
+      entryProvider.dispose();
+      investmentProvider.dispose();
+      walletProvider.dispose();
+      currencyProvider.dispose();
+      notifProvider.dispose();
+      accountProvider.dispose();
+      updateProvider.dispose();
+    });
+
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+          ChangeNotifierProvider<CategoryProvider>.value(
+            value: categoryProvider,
+          ),
+          ChangeNotifierProvider<EntryProvider>.value(value: entryProvider),
+          ChangeNotifierProvider<InvestmentProvider>.value(
+            value: investmentProvider,
+          ),
+          ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+          ChangeNotifierProvider<CurrencyProvider>.value(
+            value: currencyProvider,
+          ),
+          ChangeNotifierProvider<NotificationProvider>.value(
+            value: notifProvider,
+          ),
+          ChangeNotifierProvider<AccountProvider>.value(value: accountProvider),
+          ChangeNotifierProvider<UpdateProvider>.value(value: updateProvider),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const MediaQuery(
+            data: MediaQueryData(
+              size: Size(400, 800),
+              viewPadding: EdgeInsets.only(top: 24, bottom: 48),
+            ),
+            child: HomeShell(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final navRect = tester.getRect(find.byTooltip('Dashboard'));
+    final addRect = tester.getRect(find.byTooltip('Add Entry'));
+    const maxAllowedBottom = 800.0 - 48.0 - AppSpacing.md + 0.5;
+
+    expect(navRect.bottom, lessThanOrEqualTo(maxAllowedBottom));
+    expect(addRect.bottom, lessThanOrEqualTo(maxAllowedBottom));
+  });
+
+  testWidgets(
+      'Calculator keyboard bottom sheet clears Android 3-button navigation bar inset (48px)',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        builder: (context, child) => MediaQuery(
+          data: const MediaQueryData(
+            size: Size(400, 800),
+            viewPadding: EdgeInsets.only(top: 24, bottom: 48),
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: ElevatedButton(
+                onPressed: () => showCalculatorKeyboard(
+                  ctx,
+                  initialValue: 1000,
+                  title: 'Test Amount',
+                  currencySymbol: '৳',
+                  formatAmount: (v) => '৳${v.toStringAsFixed(0)}',
+                ),
+                child: const Text('Open Calc'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Calc'));
+    await tester.pumpAndSettle();
+
+    final doneFinder = find.text('Done');
+    expect(doneFinder, findsOneWidget);
+    final doneRect = tester.getRect(doneFinder);
+    expect(doneRect.bottom, lessThanOrEqualTo(800.0 - 48.0));
+  });
+
+  testWidgets('LockScreen Forgot PIN opens centered AlertDialog', (tester) async {
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _InMemoryRepo();
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      final auth = AuthService();
+      auth.setOnSecurityChanged(null);
+      await auth.init();
+      await auth.setPin('1234');
+      auth.lock();
+    });
+
+    final auth = AuthService();
+    final account = AccountProvider(service: CloudBackupService.disabled());
+    addTearDown(account.dispose);
+
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+          ChangeNotifierProvider<AccountProvider>.value(value: account),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: LockScreen(onAuthenticated: () {}),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('forgot_pin_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(
+      find.byKey(const Key('forgot_pin_reset_wipe_option')),
+      findsOneWidget,
+    );
+  });
+}

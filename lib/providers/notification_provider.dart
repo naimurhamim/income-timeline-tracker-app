@@ -197,4 +197,15 @@ class NotificationProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList('read_notification_keys', _readKeys.toList());
   }
+
+  /// Clears all in-app notifications and read state (e.g. on sign-out wipe).
+  Future<void> clearAll() async {
+    _items = [];
+    _readKeys = {};
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('read_notification_keys');
+    } catch (_) {}
+    notifyListeners();
+  }
 }

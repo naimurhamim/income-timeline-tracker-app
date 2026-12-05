@@ -9,7 +9,7 @@
 > **Track upcoming & received income, principal investments with maturity alerts, and ready-to-spend cash accounts in one Obsidian-Mint & Cream-Forest glassmorphic workspace.**
 
 [![Made by](https://img.shields.io/badge/Made%20by-Naimur%20Rashid-14452F?style=flat-square)](https://github.com/naimurhamim)
-[![Version](https://img.shields.io/badge/Version-3.1.1-2EBD73?style=flat-square)](https://github.com/naimurhamim/income-timeline-tracker-app/releases/latest)
+[![Version](https://img.shields.io/badge/Version-3.1.2-2EBD73?style=flat-square)](https://github.com/naimurhamim/income-timeline-tracker-app/releases/latest)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](#)
 [![Dart](https://img.shields.io/badge/Dart-3.0+-0175C2?style=flat-square)](#)
 [![Flutter](https://img.shields.io/badge/Flutter-Stable-02569B?style=flat-square)](#)
@@ -162,14 +162,14 @@ H-AssetFlow/
 ├── lib/
 │   ├── data/                         # Repository interfaces & deduplicating merge logic
 │   ├── database/                     # Local SQLite database (v6) & migrations
-│   ├── models/                       # Entry, Category, Investment, Wallet, BackupPayload (v4)
+│   ├── models/                       # Entry, Category, Investment, Wallet, BackupPayload (v5)
 │   ├── providers/                    # Account, Entry, Investment, Wallet, Update, Notification
 │   ├── screens/                      # Dashboard, Entries, Assets Hub, Summary, Settings, Lock
 │   ├── services/                     # Google Drive REST sync, Notifications, Auth, Update, JSON
 │   ├── theme/                        # Obsidian-Mint & Cream-Forest colors & glass tokens
 │   └── widgets/                      # Calculator keyboard, glass surfaces, charts & tiles
 ├── test/                             # Unit & widget tests (investment, backup, update, app)
-├── pubspec.yaml                      # H-AssetFlow v3.1.1+11 configuration
+├── pubspec.yaml                      # H-AssetFlow v3.1.2+12 configuration
 └── README.md                         # Project documentation
 ```
 

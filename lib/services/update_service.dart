@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_toast.dart';
 
 /// Metadata describing a newer GitHub release available for installation.
 @immutable
@@ -207,7 +208,7 @@ class UpdateService {
         return info.version.trim();
       }
     } catch (_) {}
-    return '3.1.1';
+    return '3.1.2';
   }
 
   /// Compares two semantic version strings (e.g. "v3.0.0" vs "2.1.0+7").
@@ -443,7 +444,7 @@ class UpdateService {
           ),
           FilledButton.icon(
             onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
+              final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
               Navigator.pop(ctx);
               final uri = Uri.tryParse(downloadUrl);
               if (uri == null) return;
@@ -452,19 +453,23 @@ class UpdateService {
                   uri,
                   mode: LaunchMode.externalApplication,
                 );
-                if (!launched) {
-                  messenger.showSnackBar(
-                    const SnackBar(
-                      content: Text('Could not open download link.'),
-                    ),
+                if (!launched && context.mounted) {
+                  showAppToast(
+                    context,
+                    'Could not open download link.',
+                    type: AppToastType.error,
+                    overlay: rootOverlay,
                   );
                 }
               } catch (_) {
-                messenger.showSnackBar(
-                  const SnackBar(
-                    content: Text('Could not open download link.'),
-                  ),
-                );
+                if (context.mounted) {
+                  showAppToast(
+                    context,
+                    'Could not open download link.',
+                    type: AppToastType.error,
+                    overlay: rootOverlay,
+                  );
+                }
               }
             },
             icon: const Icon(Icons.download_rounded, size: 18),

@@ -61,7 +61,7 @@ class EntryDetailScreen extends StatelessWidget {
       backgroundColor: Colors.transparent,
       body: GlassBackdrop(
         child: SafeArea(
-          bottom: false,
+          minimum: EdgeInsets.only(bottom: AppLayout.bottomSystemInset(context)),
           child: Center(
             child: ConstrainedBox(
               constraints:

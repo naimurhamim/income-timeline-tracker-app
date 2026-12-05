@@ -6,6 +6,7 @@ import '../providers/currency_provider.dart';
 import '../providers/investment_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/calculator_keyboard.dart';
 import '../widgets/glass_surface.dart';
 
@@ -173,33 +174,28 @@ Widget _summaryRow(
   );
 }
 
-/// Shows a SnackBar summarizing the verified addition or removal of capital.
+/// Shows a top toast summarizing the verified addition or removal of capital.
 void showAmountUpdatedSnackBar(
   BuildContext context, {
   required String title,
   required double oldAmount,
   required double newAmount,
   required CurrencyProvider currency,
-  ScaffoldMessengerState? messenger,
+  OverlayState? overlay,
 }) {
   final diff = newAmount - oldAmount;
   final isAdded = diff > 0;
   final diffFormatted = formatInvestmentAmount(currency, diff.abs());
   final newFormatted = formatInvestmentAmount(currency, newAmount);
-  final target = messenger ?? ScaffoldMessenger.of(context);
 
-  target
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(
-          isAdded
-              ? 'Added $diffFormatted to $title · Now $newFormatted'
-              : 'Removed $diffFormatted from $title · Now $newFormatted',
-        ),
-      ),
-    );
+  showAppToast(
+    context,
+    isAdded
+        ? 'Added $diffFormatted to $title · Now $newFormatted'
+        : 'Removed $diffFormatted from $title · Now $newFormatted',
+    type: AppToastType.success,
+    overlay: overlay,
+  );
 }
 
 /// Screen for adding or editing a principal investment record.
@@ -456,7 +452,6 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     final g = context.glass;
     final currency = context.read<CurrencyProvider>();
     final provider = context.read<InvestmentProvider>();
-    final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
 
     final confirmed = await showDialog<bool>(
@@ -488,15 +483,8 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     if (confirmed != true) return;
     await provider.deleteInvestment(existing.id);
     if (!mounted) return;
+    showAppToast(context, 'Deleted "${existing.title}"');
     navigator.pop();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text('Deleted "${existing.title}"'),
-        ),
-      );
   }
 
   Future<void> _save() async {
@@ -507,7 +495,6 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     final notes = notesText.isEmpty ? null : notesText;
     final provider = context.read<InvestmentProvider>();
     final currency = context.read<CurrencyProvider>();
-    final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
 
     if (isEditing) {
@@ -537,7 +524,6 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
       );
       await provider.updateInvestment(updated);
       if (!mounted) return;
-      navigator.pop();
 
       if (amountChanged) {
         showAmountUpdatedSnackBar(
@@ -546,18 +532,15 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
           oldAmount: old.amount,
           newAmount: _amount,
           currency: currency,
-          messenger: messenger,
         );
       } else {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text('Updated $title'),
-            ),
-          );
+        showAppToast(
+          context,
+          'Updated $title',
+          type: AppToastType.success,
+        );
       }
+      navigator.pop();
       return;
     }
 
@@ -574,17 +557,12 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     await provider.addInvestment(investment);
     if (!mounted) return;
     final totalAfter = provider.totalInvested;
+    showAppToast(
+      context,
+      'Added ${formatInvestmentAmount(currency, _amount)} to $title · Total Invested: ${formatInvestmentAmount(currency, totalAfter)}',
+      type: AppToastType.success,
+    );
     navigator.pop();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'Added ${formatInvestmentAmount(currency, _amount)} to $title · Total Invested: ${formatInvestmentAmount(currency, totalAfter)}',
-          ),
-        ),
-      );
   }
 
   @override
@@ -600,7 +578,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
       backgroundColor: Colors.transparent,
       body: GlassBackdrop(
         child: SafeArea(
-          bottom: false,
+          minimum: EdgeInsets.only(bottom: AppLayout.bottomSystemInset(context)),
           child: Center(
             child: ConstrainedBox(
               constraints:

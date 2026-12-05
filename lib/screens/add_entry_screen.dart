@@ -7,6 +7,7 @@ import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/glass_surface.dart';
 
 class AddEntryScreen extends StatefulWidget {
@@ -80,7 +81,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
       backgroundColor: Colors.transparent,
       body: GlassBackdrop(
         child: SafeArea(
-          bottom: false,
+          minimum: EdgeInsets.only(bottom: AppLayout.bottomSystemInset(context)),
           child: Center(
             child: ConstrainedBox(
               constraints:
@@ -702,14 +703,10 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     if (_isRecurring && _recurringType == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Please select a recurring frequency'),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
+      showAppToast(
+        context,
+        'Please select a recurring frequency',
+        type: AppToastType.error,
       );
       return;
     }
@@ -744,12 +741,11 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
       provider.addEntry(entry);
     }
 
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(isEditing ? 'Entry updated!' : 'Entry added!'),
-        behavior: SnackBarBehavior.floating,
-      ),
+    showAppToast(
+      context,
+      isEditing ? 'Entry updated!' : 'Entry added!',
+      type: AppToastType.success,
     );
+    Navigator.pop(context);
   }
 }

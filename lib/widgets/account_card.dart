@@ -3,8 +3,10 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../providers/account_provider.dart';
 import '../providers/currency_provider.dart';
+import '../services/auth_service.dart';
 import '../services/backup_service.dart';
 import '../theme/glass_tokens.dart';
+import 'app_toast.dart';
 import 'glass_surface.dart';
 
 /// Account & Data card shown in Settings for private Google Drive auto-backup
@@ -166,13 +168,15 @@ class AccountCard extends StatelessWidget {
                   onPressed: account.isBusy
                       ? null
                       : () async {
-                          final messenger = ScaffoldMessenger.of(context);
+                          final rootOverlay =
+                              Overlay.maybeOf(context, rootOverlay: true);
                           final ok = await account.backupNow();
-                          if (ok) {
-                            messenger.showSnackBar(
-                              const SnackBar(
-                                content: Text('Google Drive backup updated.'),
-                              ),
+                          if (ok && context.mounted) {
+                            showAppToast(
+                              context,
+                              'Google Drive backup updated.',
+                              type: AppToastType.success,
+                              overlay: rootOverlay,
                             );
                           }
                         },
@@ -232,17 +236,21 @@ class AccountCard extends StatelessWidget {
   }
 
   Future<void> _signIn(BuildContext context, AccountProvider account) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
+    final auth = context.read<AuthService>();
     final ok = await account.signIn();
+    if (!context.mounted) return;
     if (ok) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            account.email.isNotEmpty
-                ? 'Signed in as ${account.email} · Private Drive connected'
-                : 'Connected to your private Google Drive.',
-          ),
-        ),
+      if (auth.authEnabled && !auth.isAuthenticated) {
+        return;
+      }
+      showAppToast(
+        context,
+        account.email.isNotEmpty
+            ? 'Signed in as ${account.email} · Private Drive connected'
+            : 'Connected to your private Google Drive.',
+        type: AppToastType.success,
+        overlay: rootOverlay,
       );
     }
   }
@@ -252,7 +260,7 @@ class AccountCard extends StatelessWidget {
     AccountProvider account,
   ) async {
     final g = context.glass;
-    final messenger = ScaffoldMessenger.of(context);
+    final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -278,11 +286,14 @@ class AccountCard extends StatelessWidget {
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted) {
       final ok = await account.restoreFromDrive();
-      if (ok) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Restored from Google Drive.')),
+      if (ok && context.mounted) {
+        showAppToast(
+          context,
+          'Restored from Google Drive.',
+          type: AppToastType.success,
+          overlay: rootOverlay,
         );
       }
     }
@@ -293,7 +304,7 @@ class AccountCard extends StatelessWidget {
     AccountProvider account,
   ) async {
     final g = context.glass;
-    final messenger = ScaffoldMessenger.of(context);
+    final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -302,9 +313,9 @@ class AccountCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
         ),
-        title: const Text('Sign out of Google?'),
+        title: const Text('Sign out & clear device?'),
         content: const Text(
-          'Your data remains safely stored on this device and in your private Google Drive. Auto-backup will pause until you sign in again.',
+          'Your latest data and App Lock settings will be backed up to your private Google Drive first. Then all entries, assets, and PIN lock on this device will be cleared for your privacy.',
         ),
         actions: [
           TextButton(
@@ -312,16 +323,63 @@ class AccountCard extends StatelessWidget {
             child: const Text('Cancel'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: g.danger,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign Out'),
+            child: const Text('Sign Out & Clear'),
           ),
         ],
       ),
     );
 
-    if (confirmed == true) {
-      await account.signOut();
-      messenger.showSnackBar(const SnackBar(content: Text('Signed out')));
+    if (confirmed != true) return;
+    var res = await account.signOut(syncFirst: true);
+    if (res == SignOutResult.syncFailedNeedsConfirmation && context.mounted) {
+      final force = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: g.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            side: BorderSide(color: g.glassBorder),
+          ),
+          title: const Text('Latest Changes Not Backed Up'),
+          content: const Text(
+            'Could not sync your latest changes to Google Drive (check your internet or reconnect Google). If you sign out now, unsynced local changes will be permanently erased from this device.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: g.danger,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Sign Out Anyway'),
+            ),
+          ],
+        ),
+      );
+      if (force == true) {
+        res = await account.signOut(
+          syncFirst: false,
+          allowWipeIfSyncFails: true,
+        );
+      }
+    }
+
+    if (res == SignOutResult.completed && context.mounted) {
+      showAppToast(
+        context,
+        'Signed out and cleared device data.',
+        type: AppToastType.info,
+        overlay: rootOverlay,
+      );
     }
   }
 }
@@ -415,22 +473,32 @@ class DataBackupTiles extends StatelessWidget {
   }
 
   Future<void> _export(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
     final currency = context.read<CurrencyProvider>();
     try {
       await BackupService.instance.exportToJson(currencyCode: currency.code);
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Backup JSON ready.')),
-      );
+      if (context.mounted) {
+        showAppToast(
+          context,
+          'Backup JSON ready.',
+          type: AppToastType.success,
+          overlay: rootOverlay,
+        );
+      }
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('Export failed: $e')),
-      );
+      if (context.mounted) {
+        showAppToast(
+          context,
+          'Export failed: $e',
+          type: AppToastType.error,
+          overlay: rootOverlay,
+        );
+      }
     }
   }
 
   Future<void> _import(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
     final currency = context.read<CurrencyProvider>();
     final account = context.read<AccountProvider>();
     final g = context.glass;
@@ -481,19 +549,34 @@ class DataBackupTiles extends StatelessWidget {
       final skippedText = result.skipped > 0
           ? ' (${result.skipped} duplicates skipped)'
           : '';
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            choice == 'merge'
-                ? 'Merged ${result.entries} entries, ${result.investments} investments, ${result.wallets} cash accounts & ${result.categories} categories$skippedText'
-                : 'Restored ${result.entries} entries, ${result.investments} investments & ${result.wallets} cash accounts from file.',
-          ),
-        ),
-      );
+      if (context.mounted) {
+        showAppToast(
+          context,
+          choice == 'merge'
+              ? 'Merged ${result.entries} entries, ${result.investments} investments, ${result.wallets} cash accounts & ${result.categories} categories$skippedText'
+              : 'Restored ${result.entries} entries, ${result.investments} investments & ${result.wallets} cash accounts from file.',
+          type: AppToastType.success,
+          overlay: rootOverlay,
+        );
+      }
     } on FormatException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      if (context.mounted) {
+        showAppToast(
+          context,
+          e.message,
+          type: AppToastType.error,
+          overlay: rootOverlay,
+        );
+      }
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Import failed: $e')));
+      if (context.mounted) {
+        showAppToast(
+          context,
+          'Import failed: $e',
+          type: AppToastType.error,
+          overlay: rootOverlay,
+        );
+      }
     }
   }
 }

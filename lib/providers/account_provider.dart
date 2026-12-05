@@ -3,18 +3,22 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/data_repository.dart';
-import '../database/database_helper.dart';
 import '../models/cloud_backup_payload.dart';
 import '../models/google_account_profile.dart';
+import '../services/auth_service.dart';
 import '../services/cloud_backup_service.dart';
 import '../services/google_drive_backup_client.dart';
+import '../services/notification_service.dart';
 import 'category_provider.dart';
 import 'currency_provider.dart';
 import 'entry_provider.dart';
 import 'investment_provider.dart';
+import 'notification_provider.dart';
 import 'wallet_provider.dart';
 
 enum SyncBannerKind { info, loaded, saved, synced, error }
+
+enum SignOutResult { completed, syncFailedNeedsConfirmation, failed }
 
 @immutable
 class SyncStatusBanner {
@@ -50,6 +54,10 @@ class AccountProvider extends ChangeNotifier {
   InvestmentProvider? _investments;
   WalletProvider? _wallets;
   CurrencyProvider? _currency;
+  AuthService? _auth;
+  NotificationProvider? _notifications;
+
+  DataRepository get _localRepo => DataStore.instance.repo;
 
   Timer? _debounceTimer;
   GoogleAccountProfile? _profile;
@@ -97,18 +105,23 @@ class AccountProvider extends ChangeNotifier {
     required InvestmentProvider investments,
     required WalletProvider wallets,
     required CurrencyProvider currency,
+    AuthService? auth,
+    NotificationProvider? notifications,
   }) {
     _categories = categories;
     _entries = entries;
     _investments = investments;
     _wallets = wallets;
     _currency = currency;
+    _auth = auth;
+    _notifications = notifications;
 
     categories.setOnDataChanged(scheduleAutoBackup);
     entries.setOnDataChanged(scheduleAutoBackup);
     investments.setOnDataChanged(scheduleAutoBackup);
     wallets.setOnDataChanged(scheduleAutoBackup);
     currency.setOnDataChanged(scheduleAutoBackup);
+    auth?.setOnSecurityChanged(scheduleAutoBackup);
   }
 
   void clearError() {
@@ -218,7 +231,11 @@ class AccountProvider extends ChangeNotifier {
       } catch (_) {}
       _safeNotify();
 
-      await _reconcileWithDrive(promptIfNecessary: true, quiet: false);
+      await _reconcileWithDrive(
+        promptIfNecessary: true,
+        quiet: false,
+        isFreshSignIn: true,
+      );
       return true;
     } catch (e) {
       _errorMessage = 'Sign-in failed: $e';
@@ -229,9 +246,13 @@ class AccountProvider extends ChangeNotifier {
     }
   }
 
-  /// Signs out of Google without deleting any local data on the device.
-  Future<void> signOut() async {
-    if (_isBusy) return;
+  /// Syncs unsynced changes to Google Drive, signs out, and wipes all
+  /// on-device financial records, security locks, and reminders.
+  Future<SignOutResult> signOut({
+    bool syncFirst = true,
+    bool allowWipeIfSyncFails = false,
+  }) async {
+    if (_isBusy) return SignOutResult.failed;
     _debounceTimer?.cancel();
     _isBusy = true;
     _errorMessage = null;
@@ -239,15 +260,151 @@ class AccountProvider extends ChangeNotifier {
     _safeNotify();
 
     try {
+      if (syncFirst && isAvailable && _profile != null) {
+        final localPayload = await _buildLocalPayload(
+          _localRepo,
+          _currency?.code ?? 'BDT',
+        );
+        final localHash = localPayload.computeContentFingerprint();
+        final hasUnsyncedChanges = _lastSyncedFingerprint == null ||
+            localHash != _lastSyncedFingerprint;
+        if (hasUnsyncedChanges) {
+          var uploaded = false;
+          try {
+            if (!_service.isSignedInSessionActive) {
+              await _service.restoreSilentSession(cachedProfile: _profile);
+            }
+            if (_service.isSignedInSessionActive) {
+              final nextId = await _service.saveDriveBackup(
+                localPayload,
+                knownFileId: _profile?.driveFileId,
+                promptIfNecessary: false,
+              );
+              _lastSyncedFingerprint = localHash;
+              _profile = _profile?.copyWith(
+                driveFileId: nextId,
+                lastSyncedAt: DateTime.now(),
+              );
+              uploaded = true;
+            }
+          } catch (e) {
+            debugPrint('Pre-sign-out sync failed: $e');
+          }
+          if (!uploaded && !allowWipeIfSyncFails) {
+            _errorMessage =
+                'Could not sync latest changes to Google Drive before signing out.';
+            return SignOutResult.syncFailedNeedsConfirmation;
+          }
+        }
+      }
+
       await _service.signOut();
       _profile = null;
       _lastSyncedFingerprint = null;
       await _saveCachedProfile(null);
+      await _wipeLocalDeviceData();
+      return SignOutResult.completed;
     } catch (e) {
       _errorMessage = 'Sign-out failed: $e';
+      return SignOutResult.failed;
     } finally {
       _isBusy = false;
       _safeNotify();
+    }
+  }
+
+  /// Re-authenticates the signed-in Google account before allowing a PIN reset.
+  Future<({bool verified, bool cancelled, String? error})>
+      verifySignedInAccountForPinReset() async {
+    final current = _profile;
+    if (!isAvailable || current == null || current.email.trim().isEmpty) {
+      return (
+        verified: false,
+        cancelled: false,
+        error: 'No signed-in Google account found on this device.',
+      );
+    }
+    if (_isBusy) {
+      return (
+        verified: false,
+        cancelled: false,
+        error: 'Another account operation is already in progress.',
+      );
+    }
+
+    _isBusy = true;
+    _safeNotify();
+    try {
+      final picked = await _service.verifyAccountInteractive(
+        expectedEmail: current.email,
+      );
+      if (picked == null) {
+        return (verified: false, cancelled: true, error: null);
+      }
+      if (picked.email.trim().toLowerCase() !=
+          current.email.trim().toLowerCase()) {
+        return (
+          verified: false,
+          cancelled: false,
+          error:
+              'Please verify with ${current.email} (selected: ${picked.email}).',
+        );
+      }
+      _profile = _mergeAccountInfo(existing: current, fresh: picked);
+      await _saveCachedProfile(_profile);
+      return (verified: true, cancelled: false, error: null);
+    } catch (e) {
+      return (
+        verified: false,
+        cancelled: false,
+        error: 'Google verification failed: $e',
+      );
+    } finally {
+      _isBusy = false;
+      _safeNotify();
+    }
+  }
+
+  /// Last-resort wipe when a user forgets both PIN and recovery options.
+  /// Signs out locally without overwriting any remote Google Drive backup.
+  Future<void> wipeAllLocalDataForPinReset() async {
+    _debounceTimer?.cancel();
+    _isBusy = true;
+    _errorMessage = null;
+    _statusBanner = null;
+    _safeNotify();
+
+    try {
+      if (_profile != null) {
+        await _service.signOut();
+        _profile = null;
+        _lastSyncedFingerprint = null;
+        await _saveCachedProfile(null);
+      }
+      await _wipeLocalDeviceData();
+    } finally {
+      _isBusy = false;
+      _safeNotify();
+    }
+  }
+
+  Future<void> _wipeLocalDeviceData() async {
+    _suppressAutoSync = true;
+    try {
+      await _localRepo.clearAll();
+      await _currency?.applyRestoredCurrency('BDT');
+      await _auth?.clearLocalSecurityForSignOut();
+      await _notifications?.clearAll();
+      await NotificationService().cancelAllUserNotifications();
+      _entries?.clearFilters();
+      _investments?.setTypeFilter(null);
+      _investments?.setSearchQuery('');
+      await _categories?.loadCategories();
+      await _entries?.loadAll();
+      await _investments?.loadInvestments();
+      await _wallets?.loadWallets();
+    } finally {
+      _suppressAutoSync = false;
     }
   }
 
@@ -335,6 +492,7 @@ class AccountProvider extends ChangeNotifier {
   Future<void> _reconcileWithDrive({
     required bool promptIfNecessary,
     bool quiet = false,
+    bool isFreshSignIn = false,
   }) async {
     if (_profile == null || !_service.isAvailable) return;
     _isSyncing = true;
@@ -346,18 +504,30 @@ class AccountProvider extends ChangeNotifier {
         promptIfNecessary: promptIfNecessary,
       );
       final local = await _buildLocalPayload(
-        DatabaseHelper(),
+        _localRepo,
         _currency?.code ?? 'BDT',
       );
 
       if (driveRes.payload != null) {
         var finalPayload = driveRes.payload!;
 
-        if (local.isMeaningfullyEmpty) {
-          await _applyPayloadLocally(finalPayload);
+        if (local.isMeaningfullyEmpty && local.security == null) {
+          if (finalPayload.security != null) {
+            await _auth?.applyCloudSecurity(
+              finalPayload.security,
+              lockIfEnabled: isFreshSignIn,
+            );
+          }
+          await _applyPayloadLocally(finalPayload, applySecurity: false);
         } else {
           final merged = driveRes.payload!.mergeWithLocal(local);
-          await _applyPayloadLocally(merged);
+          if (merged.security != null) {
+            await _auth?.applyCloudSecurity(
+              merged.security,
+              lockIfEnabled: isFreshSignIn,
+            );
+          }
+          await _applyPayloadLocally(merged, applySecurity: false);
           finalPayload = merged;
         }
 
@@ -419,7 +589,7 @@ class AccountProvider extends ChangeNotifier {
     if (!isAvailable || _profile == null) return false;
 
     final initialPayload = await _buildLocalPayload(
-      DatabaseHelper(),
+      _localRepo,
       _currency?.code ?? 'BDT',
     );
     final initialHash = initialPayload.computeContentFingerprint();
@@ -455,7 +625,7 @@ class AccountProvider extends ChangeNotifier {
         }
 
         final payload = await _buildLocalPayload(
-          DatabaseHelper(),
+          _localRepo,
           _currency?.code ?? 'BDT',
         );
         final fingerprint = payload.computeContentFingerprint();
@@ -513,22 +683,33 @@ class AccountProvider extends ChangeNotifier {
     final investments = await repo.getInvestments();
     final wallets = await repo.getWallets();
     return CloudBackupPayload(
-      schemaVersion: 4,
+      schemaVersion: 5,
       updatedAt: DateTime.now(),
       currencyCode: currencyCode,
       categories: categories,
       entries: entries,
       investments: investments,
       wallets: wallets,
+      security: _auth?.exportSecuritySettings(),
     );
   }
 
-  Future<void> _applyPayloadLocally(CloudBackupPayload payload) async {
+  Future<void> _applyPayloadLocally(
+    CloudBackupPayload payload, {
+    bool applySecurity = true,
+    bool lockIfPinEnabled = false,
+  }) async {
     _suppressAutoSync = true;
     try {
-      final db = DatabaseHelper();
-      await db.clearAll();
-      await db.saveAll(
+      if (applySecurity && payload.security != null) {
+        await _auth?.applyCloudSecurity(
+          payload.security,
+          lockIfEnabled: lockIfPinEnabled,
+        );
+      }
+      final repo = _localRepo;
+      await repo.clearAll();
+      await repo.saveAll(
         categories: payload.categories.where((c) => !c.isDefault).toList(),
         entries: payload.entries,
         investments: payload.investments,
@@ -595,6 +776,7 @@ class AccountProvider extends ChangeNotifier {
     _investments?.setOnDataChanged(null);
     _wallets?.setOnDataChanged(null);
     _currency?.setOnDataChanged(null);
+    _auth?.setOnSecurityChanged(null);
     super.dispose();
   }
 }

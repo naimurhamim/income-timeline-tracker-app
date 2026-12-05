@@ -292,13 +292,17 @@ class NotificationService {
   /// Check if permission is granted
   Future<bool> isPermissionGranted() async {
     if (!_supportsPlatform) return false;
-    final android = _plugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
-    if (android != null) {
-      final granted = await android.areNotificationsEnabled();
-      return granted ?? false;
+    try {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (android != null) {
+        final granted = await android.areNotificationsEnabled();
+        return granted ?? false;
+      }
+      return true;
+    } catch (_) {
+      return false;
     }
-    return true;
   }
 
   /// Updates the custom reminder clock time and reschedules upcoming entry & investment alerts.
@@ -814,5 +818,18 @@ class NotificationService {
     try {
       await _plugin.cancel(_updateNotificationId);
     } catch (_) {}
+  }
+
+  /// Cancels all scheduled and active reminders when wiping device data.
+  Future<void> cancelAllUserNotifications() async {
+    _lastEntries = const [];
+    _lastInvestments = const [];
+    if (!_supportsPlatform) return;
+    try {
+      await init();
+      await _plugin.cancelAll();
+    } catch (e) {
+      debugPrint('cancelAllUserNotifications warning: $e');
+    }
   }
 }

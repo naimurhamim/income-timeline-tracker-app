@@ -256,4 +256,38 @@ class CloudBackupService {
       await GoogleSignIn.instance.signOut();
     } catch (_) {}
   }
+
+  /// Prompts interactive Google authentication to prove ownership before a
+  /// sensitive action such as resetting a forgotten PIN. Returns `null` if cancelled.
+  Future<GoogleAccountProfile?> verifyAccountInteractive({
+    required String expectedEmail,
+  }) async {
+    if (!isAvailable) {
+      throw StateError(
+        'Google verification requires an Android or iOS build.',
+      );
+    }
+    await _ensureGoogleInitialized();
+
+    final GoogleSignInAccount account;
+    try {
+      account = await GoogleSignIn.instance.authenticate(
+        scopeHint: const [GoogleDriveBackupClient.appDataScope],
+      );
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled ||
+          e.code == GoogleSignInExceptionCode.interrupted) {
+        return null;
+      }
+      rethrow;
+    }
+
+    final profile = _profileFromAccount(account);
+    if (profile.email.trim().toLowerCase() ==
+        expectedEmail.trim().toLowerCase()) {
+      _currentAccount = account;
+      _authorizedProfile = profile;
+    }
+    return profile;
+  }
 }

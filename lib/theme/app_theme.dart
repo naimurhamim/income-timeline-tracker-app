@@ -165,6 +165,7 @@ class AppTheme {
         backgroundColor: g.textPrimary,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: g.surface),
         behavior: SnackBarBehavior.floating,
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
@@ -303,6 +304,7 @@ class AppTheme {
         backgroundColor: g.surfaceSubtle,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: g.textPrimary),
         behavior: SnackBarBehavior.floating,
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),

@@ -15,6 +15,7 @@ import '../services/update_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/account_card.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/glass_surface.dart';
 import 'pin_setup_screen.dart';
 
@@ -38,7 +39,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final GlobalKey _cloudSectionKey = GlobalKey();
 
   String? _expandedSection;
-  String _appVersion = '3.1.1';
+  String _appVersion = '3.1.2';
   bool _notificationsEnabled = true;
   int _handledUpdateSignal = 0;
   int _handledCloudSignal = 0;
@@ -130,15 +131,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final launched =
           await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!launched && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open link')),
-        );
+        showAppToast(context, 'Could not open link', type: AppToastType.error);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open link')),
-        );
+        showAppToast(context, 'Could not open link', type: AppToastType.error);
       }
     }
   }
@@ -172,7 +169,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 AppSpacing.lg,
                 AppSpacing.sm,
                 AppSpacing.lg,
-                wide ? AppSpacing.xl : AppLayout.navClearance + 16,
+                wide
+                    ? AppSpacing.xl
+                    : AppLayout.navBottomClearance(context, extra: 16),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -438,8 +437,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       if (picked == null || !context.mounted) {
                                         return;
                                       }
-                                      final messenger =
-                                          ScaffoldMessenger.of(context);
                                       await notifService.setReminderTime(
                                         picked.hour,
                                         picked.minute,
@@ -451,15 +448,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       final count = await notifService
                                           .pendingNotificationCount();
                                       if (mounted) setState(() {});
-                                      messenger
-                                        ..hideCurrentSnackBar()
-                                        ..showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              'Reminder time set to ${notifService.formattedReminderTime} ($count active reminder${count == 1 ? '' : 's'} scheduled).',
-                                            ),
-                                          ),
-                                        );
+                                      if (!context.mounted) return;
+                                      showAppToast(
+                                        context,
+                                        'Reminder time set to ${notifService.formattedReminderTime} ($count active reminder${count == 1 ? '' : 's'} scheduled).',
+                                        type: AppToastType.success,
+                                      );
                                     },
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: AppSpacing.md,
@@ -519,16 +513,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   OutlinedButton.icon(
                                     key: const Key('test_notification_button'),
                                     onPressed: () async {
-                                      final messenger =
-                                          ScaffoldMessenger.of(context);
                                       final msg = await NotificationService()
                                           .showTestNotification();
                                       await _checkNotificationPermission();
-                                      messenger
-                                        ..hideCurrentSnackBar()
-                                        ..showSnackBar(
-                                          SnackBar(content: Text(msg)),
-                                        );
+                                      if (!context.mounted) return;
+                                      showAppToast(
+                                        context,
+                                        msg,
+                                        type: AppToastType.info,
+                                      );
                                     },
                                     icon: const Icon(
                                         Icons.notifications_outlined,
@@ -539,8 +532,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   const SizedBox(height: AppSpacing.sm),
                                   OutlinedButton.icon(
                                     onPressed: () async {
-                                      final messenger =
-                                          ScaffoldMessenger.of(context);
                                       final investmentProvider =
                                           context.read<InvestmentProvider>();
                                       final notifService =
@@ -557,15 +548,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       final count = await notifService
                                           .pendingNotificationCount();
                                       await _checkNotificationPermission();
-                                      messenger
-                                        ..hideCurrentSnackBar()
-                                        ..showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              '$count upcoming reminder${count == 1 ? '' : 's'} scheduled for ${notifService.formattedReminderTime}.',
-                                            ),
-                                          ),
-                                        );
+                                      if (!context.mounted) return;
+                                      showAppToast(
+                                        context,
+                                        '$count upcoming reminder${count == 1 ? '' : 's'} scheduled for ${notifService.formattedReminderTime}.',
+                                        type: AppToastType.success,
+                                      );
                                     },
                                     icon: const Icon(Icons.refresh_rounded,
                                         size: 18),
@@ -635,6 +623,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       }
                                     },
                                   ),
+                                  if (authService.authEnabled) ...[
+                                    const Divider(height: 1),
+                                    ListTile(
+                                      leading: Icon(
+                                        Icons.help_outline_rounded,
+                                        color: g.primary,
+                                      ),
+                                      title: const Text('Recovery Question'),
+                                      subtitle: Text(
+                                        authService.hasRecoveryQuestion
+                                            ? 'Configured (offline PIN reset ready)'
+                                            : 'Not set · Recommended for offline PIN recovery',
+                                      ),
+                                      trailing: const Icon(
+                                          Icons.chevron_right_rounded),
+                                      onTap: () async {
+                                        final ok = await showVerifyPinDialog(
+                                          context,
+                                          authService: authService,
+                                          title: 'Verify Current PIN',
+                                        );
+                                        if (!ok || !context.mounted) return;
+                                        await showRecoveryQuestionDialog(
+                                          context,
+                                          authService: authService,
+                                        );
+                                      },
+                                    ),
+                                  ],
                                   if (authService.authEnabled &&
                                       authService.hasBiometrics) ...[
                                     const Divider(height: 1),
@@ -912,42 +929,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showCurrencyPicker(BuildContext context, CurrencyProvider provider) {
     final g = context.glass;
-    showModalBottomSheet<void>(
+    showDialog<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: BoxDecoration(
-          color: g.surface,
-          borderRadius:
-              const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-          border: Border.all(color: g.glassBorder),
+      builder: (ctx) => AlertDialog(
+        backgroundColor: g.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: BorderSide(color: g.glassBorder),
         ),
-        child: SafeArea(
+        title: const Text('Select Currency'),
+        contentPadding: const EdgeInsets.fromLTRB(
+          AppSpacing.sm,
+          AppSpacing.md,
+          AppSpacing.sm,
+          0,
+        ),
+        content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(height: 12),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Select Currency',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
               ...CurrencyProvider.currencies.map((c) {
                 final isSelected = provider.code == c['code'];
                 return ListTile(
                   leading: Text(
                     c['symbol']!,
                     style: const TextStyle(
-                        fontSize: 22, fontWeight: FontWeight.w700),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   title: Text(c['name']!),
                   trailing: isSelected
@@ -956,68 +965,96 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: () {
                     provider.setCurrency(c['code']!);
                     Navigator.pop(ctx);
+                    showAppToast(
+                      context,
+                      'Currency set to ${c['code']}',
+                      type: AppToastType.success,
+                    );
                   },
                 );
               }),
-              const SizedBox(height: 8),
             ],
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+        ],
       ),
     );
   }
 
   void _showAuthOptions(BuildContext context, AuthService authService) {
     final g = context.glass;
-    showModalBottomSheet<void>(
+    showDialog<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: BoxDecoration(
-          color: g.surface,
-          borderRadius:
-              const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-          border: Border.all(color: g.glassBorder),
+      builder: (ctx) => AlertDialog(
+        backgroundColor: g.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: BorderSide(color: g.glassBorder),
         ),
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+        title: const Text('App Lock Options'),
+        contentPadding: const EdgeInsets.fromLTRB(
+          AppSpacing.sm,
+          AppSpacing.md,
+          AppSpacing.sm,
+          0,
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_rounded),
+              title: const Text('Change PIN'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final ok = await showVerifyPinDialog(
+                  context,
+                  authService: authService,
+                  title: 'Verify Current PIN',
+                );
+                if (!ok || !context.mounted) return;
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const PinSetupScreen(
+                      promptRecoveryQuestion: false,
+                    ),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading:
+                  const Icon(Icons.lock_open_rounded, color: AppColors.error),
+              title: const Text(
+                'Disable App Lock',
+                style: TextStyle(color: AppColors.error),
               ),
-              const SizedBox(height: 14),
-              ListTile(
-                leading: const Icon(Icons.edit_rounded),
-                title: const Text('Change PIN'),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const PinSetupScreen()),
-                  );
-                },
-              ),
-              ListTile(
-                leading:
-                    const Icon(Icons.lock_open_rounded, color: AppColors.error),
-                title: const Text('Disable App Lock',
-                    style: TextStyle(color: AppColors.error)),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  await authService.disableAuth();
-                },
-              ),
-              const SizedBox(height: 8),
-            ],
+              onTap: () async {
+                Navigator.pop(ctx);
+                final ok = await showVerifyPinDialog(
+                  context,
+                  authService: authService,
+                  title: 'Verify PIN to Disable Lock',
+                );
+                if (!ok || !context.mounted) return;
+                await authService.disableAuth();
+                if (!context.mounted) return;
+                showAppToast(context, 'App Lock disabled');
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
           ),
-        ),
+        ],
       ),
     );
   }

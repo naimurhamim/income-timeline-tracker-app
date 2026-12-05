@@ -496,7 +496,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                   SliverToBoxAdapter(
                     child: SizedBox(
-                      height: wide ? AppSpacing.xl : AppLayout.navClearance + 28,
+                      height: wide
+                          ? AppSpacing.xl
+                          : AppLayout.navBottomClearance(context, extra: 28),
                     ),
                   ),
                 ],

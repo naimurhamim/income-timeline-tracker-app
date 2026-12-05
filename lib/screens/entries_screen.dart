@@ -332,7 +332,9 @@ class EntriesScreenState extends State<EntriesScreen>
     return ListView.builder(
       padding: EdgeInsets.only(
         top: 4,
-        bottom: wide ? AppSpacing.xl : AppLayout.navClearance + 28,
+        bottom: wide
+            ? AppSpacing.xl
+            : AppLayout.navBottomClearance(context, extra: 28),
       ),
       itemCount: entries.length + 1,
       itemBuilder: (context, index) {

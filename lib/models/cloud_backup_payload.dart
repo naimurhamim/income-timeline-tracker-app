@@ -4,6 +4,7 @@ import '../data/data_repository.dart';
 import 'category.dart';
 import 'entry.dart';
 import 'investment.dart';
+import 'security_settings.dart';
 import 'wallet.dart';
 
 /// Complete, self-contained H-AssetFlow backup snapshot for Google Drive
@@ -13,13 +14,14 @@ class CloudBackupPayload {
   static const String backupAppId = 'money_tracker';
 
   const CloudBackupPayload({
-    this.schemaVersion = 4,
+    this.schemaVersion = 5,
     required this.updatedAt,
     this.currencyCode = 'BDT',
     required this.categories,
     required this.entries,
     required this.investments,
     this.wallets = const [],
+    this.security,
   });
 
   final int schemaVersion;
@@ -29,6 +31,7 @@ class CloudBackupPayload {
   final List<EntryModel> entries;
   final List<InvestmentModel> investments;
   final List<WalletModel> wallets;
+  final SecuritySettings? security;
 
   bool get isMeaningfullyEmpty =>
       entries.isEmpty &&
@@ -36,7 +39,7 @@ class CloudBackupPayload {
       wallets.isEmpty &&
       categories.where((c) => !c.isDefault).isEmpty;
 
-  Map<String, dynamic> toBackupJson() {
+  Map<String, dynamic> toBackupJson({bool includeSecurity = true}) {
     final nowIso = updatedAt.toIso8601String();
     return {
       'app': backupAppId,
@@ -49,11 +52,12 @@ class CloudBackupPayload {
       'entries': entries.map((e) => e.toMap()).toList(),
       'investments': investments.map((i) => i.toMap()).toList(),
       'wallets': wallets.map((w) => w.toMap()).toList(),
+      if (includeSecurity && security != null) 'security': security!.toMap(),
     };
   }
 
-  String toJsonString({bool pretty = false}) {
-    final map = toBackupJson();
+  String toJsonString({bool pretty = false, bool includeSecurity = true}) {
+    final map = toBackupJson(includeSecurity: includeSecurity);
     if (pretty) {
       return const JsonEncoder.withIndent('  ').convert(map);
     }
@@ -138,6 +142,17 @@ class CloudBackupPayload {
             DateTime.tryParse(map['createdAt']?.toString() ?? '') ??
             DateTime.now();
     final currency = (map['currency']?.toString() ?? '').trim();
+    SecuritySettings? parsedSecurity;
+    final rawSecurity = map['security'];
+    if (rawSecurity is Map) {
+      try {
+        parsedSecurity = SecuritySettings.fromMap(
+          Map<String, dynamic>.from(rawSecurity),
+        );
+      } catch (e) {
+        debugPrint('Skipping invalid security settings during parse: $e');
+      }
+    }
 
     return CloudBackupPayload(
       schemaVersion: schemaVersion,
@@ -147,6 +162,7 @@ class CloudBackupPayload {
       entries: entries,
       investments: investments,
       wallets: wallets,
+      security: parsedSecurity,
     );
   }
 
@@ -242,15 +258,20 @@ class CloudBackupPayload {
       });
     final mergedCategories = categoryById.values.toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final resolvedSecurity = SecuritySettings.resolve(
+      cloud: security,
+      local: local.security,
+    );
 
     return CloudBackupPayload(
-      schemaVersion: 4,
+      schemaVersion: 5,
       updatedAt: DateTime.now(),
       currencyCode: resolvedCurrency,
       categories: mergedCategories,
       entries: mergedEntries,
       investments: mergedInvestments,
       wallets: mergedWallets,
+      security: resolvedSecurity,
     );
   }
 
@@ -275,6 +296,7 @@ class CloudBackupPayload {
       'entries': sortedEntries,
       'investments': sortedInvestments,
       'wallets': sortedWallets,
+      if (security != null) 'security': security!.toFingerprintMap(),
     });
   }
 }

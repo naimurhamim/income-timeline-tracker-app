@@ -443,8 +443,11 @@ class _HomeShellState extends State<HomeShell> {
               bottom: 0,
               child: SafeArea(
                 top: false,
+                bottom: false,
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  padding: EdgeInsets.only(
+                    bottom: AppLayout.bottomSystemInset(context) + AppSpacing.md,
+                  ),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 460),

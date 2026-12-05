@@ -34,13 +34,14 @@ class BackupService {
       }
 
       final payload = CloudBackupPayload(
-        schemaVersion: 4,
+        schemaVersion: 5,
         updatedAt: DateTime.now(),
         currencyCode: effectiveCurrency,
         categories: categories,
         entries: entries,
         investments: investments,
         wallets: wallets,
+        security: null,
       );
 
       final dir = await getApplicationDocumentsDirectory();
@@ -50,7 +51,9 @@ class BackupService {
           .split('.')
           .first;
       final file = File('${dir.path}/h_assetflow_export_$timestamp.json');
-      await file.writeAsString(payload.toJsonString(pretty: true));
+      await file.writeAsString(
+        payload.toJsonString(pretty: true, includeSecurity: false),
+      );
 
       await SharePlus.instance.share(
         ShareParams(
