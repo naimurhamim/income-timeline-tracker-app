@@ -9,7 +9,7 @@
 > **Track upcoming & received income, principal investments with maturity alerts, and ready-to-spend cash accounts in one Obsidian-Mint & Cream-Forest glassmorphic workspace.**
 
 [![Made by](https://img.shields.io/badge/Made%20by-Naimur%20Rashid-14452F?style=flat-square)](https://github.com/naimurhamim)
-[![Version](https://img.shields.io/badge/Version-3.1.2-2EBD73?style=flat-square)](https://github.com/naimurhamim/income-timeline-tracker-app/releases/latest)
+[![Version](https://img.shields.io/badge/Version-3.1.3-2EBD73?style=flat-square)](https://github.com/naimurhamim/income-timeline-tracker-app/releases/latest)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](#)
 [![Dart](https://img.shields.io/badge/Dart-3.0+-0175C2?style=flat-square)](#)
 [![Flutter](https://img.shields.io/badge/Flutter-Stable-02569B?style=flat-square)](#)
@@ -42,7 +42,7 @@
 | 🔄 **Smart Recurring Timeline** | Clamped month-end recurring dates (`Jan 31 → Feb 28/29`), 3-month & yearly forecasts, and swipe actions to **Mark Received**, **Edit**, or **Delete**. |
 | 🔔 **Reliable Custom Alarms** | Customize your exact reminder time for both upcoming income (7d, 3d, due day) and investment maturity alerts, with in-app bell badges. |
 | ☁️ **Hidden Google Drive Sync & JSON** | Existing signed-in users reconcile silently on startup; new users keep 100% local privacy with an optional non-intrusive backup reminder and offline `.json` export/import. |
-| 🚀 **Built-in Release Auto-Updater** | Automatically checks GitHub Releases on launch, notifies with a popup & Settings badge, previews **What's New**, and opens direct APK download. |
+| 🚀 **In-App Auto-Updater & Shorebird OTA** | Checks GitHub Releases on launch, previews **What's New**, downloads and installs release APKs directly inside the app, and supports silent Shorebird OTA Dart patches. |
 | 🔒 **PIN & Biometric Auto-Lock** | Protects financial records with 4-digit PIN + fingerprint unlock, automatically re-locking when returning from the background. |
 | 🎨 **Obsidian-Mint & Cream-Forest UI** | Adaptive Light & Dark glassmorphism themes, smooth `flutter_animate` transitions, and multi-currency formatting (`BDT`, `USD`, `EUR`, `GBP`, `INR`, `SAR`, `AED`). |
 
@@ -148,7 +148,12 @@ flutter run
 
 ### 3. Building for Production
 ```powershell
+# Standard Flutter release APK
 flutter build apk --release
+
+# Shorebird OTA-enabled release APK & silent Dart patches
+shorebird release android --artifact=apk --flutter-version=3.41.6
+shorebird patch android
 ```
 
 ---
@@ -169,7 +174,8 @@ H-AssetFlow/
 │   ├── theme/                        # Obsidian-Mint & Cream-Forest colors & glass tokens
 │   └── widgets/                      # Calculator keyboard, glass surfaces, charts & tiles
 ├── test/                             # Unit & widget tests (investment, backup, update, app)
-├── pubspec.yaml                      # H-AssetFlow v3.1.2+12 configuration
+├── pubspec.yaml                      # H-AssetFlow v3.1.3+13 configuration
+├── shorebird.yaml                    # Shorebird OTA app configuration
 └── README.md                         # Project documentation
 ```
 

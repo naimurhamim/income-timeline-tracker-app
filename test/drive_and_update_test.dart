@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -856,6 +857,208 @@ void main() {
 
       provider.markUpToDate();
       expect(provider.hasUpdate, isFalse);
+    });
+
+    test('recordFoundUpdate updates banner state and suppresses duplicate launch popup',
+        () {
+      final provider = UpdateProvider(currentVersionOverride: '3.1.2');
+      addTearDown(provider.dispose);
+
+      const info = AppUpdateInfo(
+        currentVersion: '3.1.2',
+        latestVersion: '3.1.3',
+        notes: '- In-app updater',
+        downloadUrl: 'https://example.com/H-AssetFlow-v3.1.3.apk',
+        releasePageUrl: 'https://github.com/naimurhamim/income-timeline-tracker-app/releases/tag/v3.1.3',
+      );
+
+      provider.recordFoundUpdate(info);
+      expect(provider.hasUpdate, isTrue);
+      expect(provider.showTopBanner, isTrue);
+      expect(provider.shouldShowLaunchPopup, isFalse);
+      expect(provider.availableUpdate!.latestVersion, '3.1.3');
+    });
+  });
+
+  group('UpdateService in-app APK downloader & ABI selector', () {
+    test('isDirectApkUrl detects APK URLs cleanly', () {
+      expect(
+        UpdateService.isDirectApkUrl(
+          'https://github.com/naimurhamim/income-timeline-tracker-app/releases/download/v3.1.3/H-AssetFlow-v3.1.3.apk',
+        ),
+        isTrue,
+      );
+      expect(
+        UpdateService.isDirectApkUrl('https://example.com/app.APK?token=abc'),
+        isTrue,
+      );
+      expect(
+        UpdateService.isDirectApkUrl(
+          'https://github.com/naimurhamim/income-timeline-tracker-app/releases/latest',
+        ),
+        isFalse,
+      );
+    });
+
+    test('selectPreferredApkUrl picks ABI match, then universal, arm64-v8a, first APK, or fallback',
+        () {
+      const fallback =
+          'https://github.com/naimurhamim/income-timeline-tracker-app/releases/latest';
+
+      final withUniversal = [
+        {
+          'name': 'H-AssetFlow-arm64-v8a.apk',
+          'browser_download_url': 'https://example.com/arm64.apk',
+        },
+        {
+          'name': 'H-AssetFlow-universal.apk',
+          'browser_download_url': 'https://example.com/universal.apk',
+        },
+      ];
+      expect(
+        UpdateService.selectPreferredApkUrl(
+          withUniversal,
+          fallbackUrl: fallback,
+        ),
+        'https://example.com/universal.apk',
+      );
+
+      final withArm64 = [
+        {
+          'name': 'H-AssetFlow-armeabi-v7a.apk',
+          'browser_download_url': 'https://example.com/v7a.apk',
+        },
+        {
+          'name': 'H-AssetFlow-arm64-v8a.apk',
+          'browser_download_url': 'https://example.com/arm64.apk',
+        },
+      ];
+      expect(
+        UpdateService.selectPreferredApkUrl(withArm64, fallbackUrl: fallback),
+        'https://example.com/arm64.apk',
+      );
+
+      final splitAssets = [
+        {
+          'name': 'H-AssetFlow-v3.1.3-arm64-v8a.apk',
+          'browser_download_url': 'https://example.com/split-arm64.apk',
+        },
+        {
+          'name': 'H-AssetFlow-v3.1.3-armeabi-v7a.apk',
+          'browser_download_url': 'https://example.com/split-v7a.apk',
+        },
+        {
+          'name': 'H-AssetFlow-v3.1.3-x86_64.apk',
+          'browser_download_url': 'https://example.com/split-x86_64.apk',
+        },
+      ];
+      expect(
+        UpdateService.selectPreferredApkUrl(
+          splitAssets,
+          fallbackUrl: fallback,
+          supportedAbis: const ['armeabi-v7a', 'armeabi'],
+        ),
+        'https://example.com/split-v7a.apk',
+      );
+      expect(
+        UpdateService.selectPreferredApkUrl(
+          splitAssets,
+          fallbackUrl: fallback,
+          supportedAbis: const ['x86_64'],
+        ),
+        'https://example.com/split-x86_64.apk',
+      );
+      expect(
+        UpdateService.selectPreferredApkUrl(
+          splitAssets,
+          fallbackUrl: fallback,
+          supportedAbis: const ['arm64-v8a'],
+        ),
+        'https://example.com/split-arm64.apk',
+      );
+
+      expect(
+        UpdateService.selectPreferredApkUrl(
+          [
+            {
+              'name': 'notes.txt',
+              'browser_download_url': 'https://example.com/notes.txt',
+            },
+          ],
+          fallbackUrl: fallback,
+        ),
+        fallback,
+      );
+    });
+
+    test('downloadApkToFile streams chunks, reports progress, and cleans temp part',
+        () async {
+      final tmpDir = await Directory.systemTemp.createTemp('hassetflow_dl_');
+      addTearDown(() async {
+        if (tmpDir.existsSync()) await tmpDir.delete(recursive: true);
+      });
+
+      final payload = List<int>.generate(4096, (i) => i % 251);
+      final client = MockClient.streaming((request, _) async {
+        final stream = Stream<List<int>>.fromIterable([
+          payload.sublist(0, 1500),
+          payload.sublist(1500),
+        ]);
+        return http.StreamedResponse(
+          stream,
+          200,
+          contentLength: payload.length,
+        );
+      });
+
+      final progressEvents = <(int, int)>[];
+      final dest = File('${tmpDir.path}${Platform.pathSeparator}update.apk');
+      final saved = await UpdateService.downloadApkToFile(
+        url: 'https://example.com/update.apk',
+        destination: dest,
+        client: client,
+        onProgress: (received, total) => progressEvents.add((received, total)),
+      );
+
+      expect(saved.existsSync(), isTrue);
+      expect(saved.readAsBytesSync(), payload);
+      expect(File('${dest.path}.part').existsSync(), isFalse);
+      expect(progressEvents.last, (payload.length, payload.length));
+    });
+
+    test('downloadApkToFile deletes partial file when cancelled mid-stream',
+        () async {
+      final tmpDir =
+          await Directory.systemTemp.createTemp('hassetflow_cancel_');
+      addTearDown(() async {
+        if (tmpDir.existsSync()) await tmpDir.delete(recursive: true);
+      });
+
+      var cancelFlag = false;
+      final client = MockClient.streaming((_, _) async {
+        final stream = Stream<List<int>>.fromIterable([
+          [1, 2, 3, 4],
+          [5, 6, 7, 8],
+        ]);
+        return http.StreamedResponse(stream, 200, contentLength: 8);
+      });
+
+      final dest = File('${tmpDir.path}${Platform.pathSeparator}cancelled.apk');
+      await expectLater(
+        () => UpdateService.downloadApkToFile(
+          url: 'https://example.com/update.apk',
+          destination: dest,
+          client: client,
+          onProgress: (received, _) {
+            if (received > 0) cancelFlag = true;
+          },
+          isCancelled: () => cancelFlag,
+        ),
+        throwsA(isA<DownloadCancelledException>()),
+      );
+
+      expect(dest.existsSync(), isFalse);
+      expect(File('${dest.path}.part').existsSync(), isFalse);
     });
   });
 

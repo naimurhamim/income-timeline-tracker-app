@@ -12,6 +12,7 @@ import '../screens/settings_screen.dart';
 import '../screens/add_entry_screen.dart';
 import '../screens/add_investment_screen.dart';
 import '../services/notification_service.dart';
+import '../services/update_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/glass_surface.dart';
@@ -124,83 +125,8 @@ class _HomeShellState extends State<HomeShell> {
     _updateDialogOpen = true;
     updateProvider.markLaunchPopupShown();
 
-    final g = context.glass;
-    final textTheme = Theme.of(context).textTheme;
     try {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: g.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            side: BorderSide(color: g.glassBorder),
-          ),
-          title: Row(
-            children: [
-              Icon(Icons.system_update_rounded, color: g.primary),
-              const SizedBox(width: AppSpacing.sm),
-              const Expanded(child: Text('New Version Available')),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: g.primarySoft,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  border: Border.all(color: g.border),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Current: v${info.currentVersion}',
-                      style: textTheme.bodySmall,
-                    ),
-                    Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 16,
-                      color: g.textSecondary,
-                    ),
-                    Text(
-                      'New: v${info.latestVersion}',
-                      style: TextStyle(
-                        color: g.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                "A new update for H-AssetFlow is ready. Open Settings -> Check for Updates to see what's new and download.",
-                style: textTheme.bodyMedium?.copyWith(color: g.textSecondary),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Later'),
-            ),
-            FilledButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _openCheckForUpdates();
-              },
-              icon: const Icon(Icons.system_update_alt_rounded, size: 18),
-              label: const Text('Check Update'),
-            ),
-          ],
-        ),
-      );
+      await UpdateService.showUpdateAvailableDialog(context, info);
     } finally {
       _updateDialogOpen = false;
     }
@@ -241,7 +167,10 @@ class _HomeShellState extends State<HomeShell> {
         message: 'New version v${updateInfo.latestVersion} is available',
         actionLabel: 'Update',
         isError: false,
-        onAction: _openCheckForUpdates,
+        onAction: () {
+          updateProvider.dismissTopBanner();
+          unawaited(UpdateService.showUpdateAvailableDialog(context, updateInfo));
+        },
         onDismiss: updateProvider.dismissTopBanner,
       );
     } else if (syncBanner != null) {

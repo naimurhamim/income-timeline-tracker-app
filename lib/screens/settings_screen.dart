@@ -39,7 +39,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final GlobalKey _cloudSectionKey = GlobalKey();
 
   String? _expandedSection;
-  String _appVersion = '3.1.2';
+  String _appVersion = '3.1.3';
   bool _notificationsEnabled = true;
   int _handledUpdateSignal = 0;
   int _handledCloudSignal = 0;
@@ -105,6 +105,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await UpdateService.checkForUpdate(
       context,
       onUpToDate: updateProvider.markUpToDate,
+      onUpdateFound: updateProvider.recordFoundUpdate,
     );
   }
 
@@ -791,7 +792,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             icon: Icons.system_update_rounded,
                             title: 'Check for Updates',
                             subtitle: updateProvider.availableUpdate != null
-                                ? 'New v${updateProvider.availableUpdate!.latestVersion} available · Tap to view & download'
+                                ? 'New v${updateProvider.availableUpdate!.latestVersion} available · Tap to update now'
                                 : 'Verify latest release on GitHub',
                             badgeText:
                                 updateProvider.hasUpdate ? 'New' : null,

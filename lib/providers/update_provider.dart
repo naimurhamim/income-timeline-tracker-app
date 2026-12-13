@@ -89,6 +89,13 @@ class UpdateProvider extends ChangeNotifier {
     }
   }
 
+  void recordFoundUpdate(AppUpdateInfo info) {
+    _availableUpdate = info;
+    _showTopBanner = true;
+    _launchPopupShown = true;
+    _safeNotify();
+  }
+
   void markLaunchPopupShown() {
     if (_launchPopupShown) return;
     _launchPopupShown = true;
