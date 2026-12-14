@@ -15,6 +15,7 @@ import 'package:money_tracker/providers/notification_provider.dart';
 import 'package:money_tracker/providers/theme_provider.dart';
 import 'package:money_tracker/providers/update_provider.dart';
 import 'package:money_tracker/providers/wallet_provider.dart';
+import 'package:money_tracker/screens/dashboard_screen.dart';
 import 'package:money_tracker/screens/entry_detail_screen.dart';
 import 'package:money_tracker/screens/home_shell.dart';
 import 'package:money_tracker/screens/lock_screen.dart';
@@ -256,27 +257,41 @@ void main() {
     expect(tester.getRect(addFinder).bottom, lessThanOrEqualTo(maxAllowedBottom));
   });
 
-  test('ThemeProvider persists user AppThemeStyle choice across launches',
+  test('ThemeProvider persists user AppThemeStyle choice and migrates legacy key',
       () async {
     SharedPreferences.setMockInitialValues({});
     final first = ThemeProvider();
     addTearDown(first.dispose);
     await first.init();
-    expect(first.themeStyle, AppThemeStyle.nordicMinimal);
-
-    await first.setThemeStyle(AppThemeStyle.forestGlass);
     expect(first.themeStyle, AppThemeStyle.forestGlass);
+
+    await first.setThemeStyle(AppThemeStyle.monochrome);
+    expect(first.themeStyle, AppThemeStyle.monochrome);
 
     final second = ThemeProvider();
     addTearDown(second.dispose);
     await second.init();
-    expect(second.themeStyle, AppThemeStyle.forestGlass);
+    expect(second.themeStyle, AppThemeStyle.monochrome);
 
-    await second.setThemeStyle(AppThemeStyle.nordicMinimal);
+    await second.setThemeStyle(AppThemeStyle.forestGlass);
     final third = ThemeProvider();
     addTearDown(third.dispose);
     await third.init();
-    expect(third.themeStyle, AppThemeStyle.nordicMinimal);
+    expect(third.themeStyle, AppThemeStyle.forestGlass);
+
+    // Legacy saved preference 'nordicMinimal' migrates to monochrome.
+    SharedPreferences.setMockInitialValues({'theme_style_v1': 'nordicMinimal'});
+    final migrated = ThemeProvider();
+    addTearDown(migrated.dispose);
+    await migrated.init();
+    expect(migrated.themeStyle, AppThemeStyle.monochrome);
+
+    final monoDark = GlassTokens.forStyle(AppThemeStyle.monochrome, isDark: true);
+    final monoLight = GlassTokens.forStyle(AppThemeStyle.monochrome, isDark: false);
+    expect(monoDark.bg, const Color(0xFF000000));
+    expect(monoDark.isMinimal, isTrue);
+    expect(monoLight.bg, const Color(0xFFFFFFFF));
+    expect(monoLight.isMinimal, isTrue);
   });
 
   testWidgets(
@@ -327,7 +342,7 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.themeFor(
-            style: AppThemeStyle.nordicMinimal,
+            style: AppThemeStyle.monochrome,
             isDark: false,
           ),
           home: Scaffold(
@@ -450,5 +465,109 @@ void main() {
       find.byKey(const Key('forgot_pin_reset_wipe_option')),
       findsOneWidget,
     );
+  });
+
+  testWidgets(
+      'DashboardScreen Upcoming overview shows up to 20 entries and only shows View all above 20',
+      (tester) async {
+    Future<void> pumpDashboardWithCount(int count) async {
+      final entries = List<EntryModel>.generate(
+        count,
+        (i) => EntryModel(
+          id: 'up-$i',
+          title: 'Upcoming Item ${i + 1}',
+          amount: 1000 + i.toDouble(),
+          expectedDate: DateTime(2026, 12, 20).add(Duration(days: i)),
+          type: 'FD',
+        ),
+      );
+
+      late EntryProvider entryProvider;
+      late InvestmentProvider investmentProvider;
+      late WalletProvider walletProvider;
+      late CurrencyProvider currencyProvider;
+      late NotificationProvider notifProvider;
+      late AccountProvider accountProvider;
+      late UpdateProvider updateProvider;
+
+      await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({});
+        final repo = _InMemoryRepo(entries: entries);
+        DataStore.init(repo);
+        DataStore.instance.use(repo);
+
+        entryProvider = EntryProvider();
+        investmentProvider = InvestmentProvider();
+        walletProvider = WalletProvider();
+        currencyProvider = CurrencyProvider();
+        notifProvider = NotificationProvider();
+        accountProvider = AccountProvider(service: CloudBackupService.disabled());
+        updateProvider = UpdateProvider(currentVersionOverride: '3.1.3');
+
+        await entryProvider.loadAll();
+        await investmentProvider.loadInvestments();
+        await walletProvider.loadWallets();
+        await currencyProvider.init();
+      });
+
+      addTearDown(() {
+        entryProvider.dispose();
+        investmentProvider.dispose();
+        walletProvider.dispose();
+        currencyProvider.dispose();
+        notifProvider.dispose();
+        accountProvider.dispose();
+        updateProvider.dispose();
+      });
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<EntryProvider>.value(value: entryProvider),
+            ChangeNotifierProvider<InvestmentProvider>.value(
+              value: investmentProvider,
+            ),
+            ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+            ChangeNotifierProvider<CurrencyProvider>.value(
+              value: currencyProvider,
+            ),
+            ChangeNotifierProvider<NotificationProvider>.value(
+              value: notifProvider,
+            ),
+            ChangeNotifierProvider<AccountProvider>.value(
+              value: accountProvider,
+            ),
+            ChangeNotifierProvider<UpdateProvider>.value(value: updateProvider),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.themeFor(
+              style: AppThemeStyle.monochrome,
+              isDark: true,
+            ),
+            home: const DashboardScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // Exactly 20 entries: renders 1..20 and hides "View all".
+    await pumpDashboardWithCount(20);
+    expect(find.text('Upcoming Item 1'), findsOneWidget);
+    expect(find.text('Upcoming Item 20'), findsOneWidget);
+    expect(find.textContaining('View all'), findsNothing);
+
+    // 21 entries: caps display at 1..20 and shows "View all 21 upcoming".
+    await pumpDashboardWithCount(21);
+    expect(find.text('Upcoming Item 1'), findsOneWidget);
+    expect(find.text('Upcoming Item 20'), findsOneWidget);
+    expect(find.text('Upcoming Item 21'), findsNothing);
+    expect(find.text('View all 21 upcoming'), findsOneWidget);
   });
 }

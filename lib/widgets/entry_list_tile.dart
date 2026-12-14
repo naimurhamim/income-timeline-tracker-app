@@ -117,10 +117,14 @@ class EntryListTile extends StatelessWidget {
       width: 42,
       height: 42,
       decoration: BoxDecoration(
-        color: iconColor.withValues(alpha: isDark ? 0.22 : 0.12),
+        color: g.isMinimal
+            ? g.surfaceSubtle
+            : iconColor.withValues(alpha: isDark ? 0.22 : 0.12),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: iconColor.withValues(alpha: isDark ? 0.42 : 0.2),
+          color: g.isMinimal
+              ? g.border
+              : iconColor.withValues(alpha: isDark ? 0.42 : 0.2),
         ),
       ),
       child: Stack(
@@ -128,7 +132,7 @@ class EntryListTile extends StatelessWidget {
           Center(
             child: Icon(
               _getTypeIcon(),
-              color: iconColor,
+              color: g.isMinimal ? g.textPrimary : iconColor,
               size: 21,
             ),
           ),
@@ -140,13 +144,13 @@ class EntryListTile extends StatelessWidget {
                 width: 15,
                 height: 15,
                 decoration: BoxDecoration(
-                  color: g.success,
+                  color: g.isMinimal ? g.primary : g.success,
                   shape: BoxShape.circle,
                   border: Border.all(color: g.surface, width: 2),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.check,
-                  color: Colors.white,
+                  color: g.isMinimal ? g.onPrimary : Colors.white,
                   size: 9,
                 ),
               ),

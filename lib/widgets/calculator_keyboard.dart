@@ -367,10 +367,12 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: (diff > 0
-                                        ? AppColors.success
-                                        : AppColors.error)
-                                    .withValues(alpha: 0.14),
+                                color: g.isMinimal
+                                    ? g.surfaceSubtle
+                                    : (diff > 0
+                                            ? AppColors.success
+                                            : AppColors.error)
+                                        .withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
@@ -380,9 +382,11 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
-                                  color: diff > 0
-                                      ? AppColors.success
-                                      : AppColors.error,
+                                  color: g.isMinimal
+                                      ? g.textPrimary
+                                      : (diff > 0
+                                          ? AppColors.success
+                                          : AppColors.error),
                                 ),
                               ),
                             ),
@@ -404,10 +408,10 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
                     ),
                     const SizedBox(height: 4),
                     if (evaluated == null)
-                      const Text(
+                      Text(
                         'Cannot divide by zero',
                         style: TextStyle(
-                          color: AppColors.error,
+                          color: g.isMinimal ? g.textPrimary : AppColors.error,
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
                         ),
@@ -418,16 +422,19 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
                         children: [
                           Text(
                             '${widget.currencySymbol}${CalculatorEvaluator.formatNumber(evaluated)}',
-                            style: const TextStyle(
-                              color: AppColors.error,
+                            style: TextStyle(
+                              color:
+                                  g.isMinimal ? g.textPrimary : AppColors.error,
                               fontSize: 28,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          const Text(
+                          Text(
                             'Amount cannot be negative',
                             style: TextStyle(
-                              color: AppColors.error,
+                              color: g.isMinimal
+                                  ? g.textSecondary
+                                  : AppColors.error,
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
@@ -455,8 +462,10 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
               _buildRow([
                 _KeySpec(
                   label: 'C',
-                  color: AppColors.error.withValues(alpha: 0.14),
-                  textColor: AppColors.error,
+                  color: g.isMinimal
+                      ? g.surfaceSubtle
+                      : AppColors.error.withValues(alpha: 0.14),
+                  textColor: g.isMinimal ? g.textPrimary : AppColors.error,
                   onTap: _onClear,
                 ),
                 _KeySpec(
@@ -516,12 +525,16 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
                 _KeySpec(
                   label: 'Done',
                   icon: Icons.check_rounded,
-                  color: hasValidResult
-                      ? AppColors.accentLime
-                      : Colors.grey.withValues(alpha: 0.25),
-                  textColor: hasValidResult
-                      ? AppColors.primaryTeal
-                      : g.textSecondary,
+                  color: g.isMinimal
+                      ? (hasValidResult ? g.primary : g.surfaceSubtle)
+                      : (hasValidResult
+                          ? AppColors.accentLime
+                          : Colors.grey.withValues(alpha: 0.25)),
+                  textColor: g.isMinimal
+                      ? (hasValidResult ? g.onPrimary : g.textSecondary)
+                      : (hasValidResult
+                          ? AppColors.primaryTeal
+                          : g.textSecondary),
                   onTap: hasValidResult ? () => _onDone(evaluated) : null,
                 ),
               ], theme, g, isDark),
@@ -554,15 +567,19 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
     GlassTokens g,
     bool isDark,
   ) {
-    final opBg = isDark
-        ? AppColors.primaryTeal.withValues(alpha: 0.65)
-        : AppColors.primaryTeal.withValues(alpha: 0.12);
+    final opBg = g.isMinimal
+        ? (isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7))
+        : (isDark
+            ? AppColors.primaryTeal.withValues(alpha: 0.65)
+            : AppColors.primaryTeal.withValues(alpha: 0.12));
     final numBg = g.surfaceSubtle;
 
     final bgColor = spec.color ?? (spec.isOperator ? opBg : numBg);
     final fgColor = spec.textColor ??
         (spec.isOperator
-            ? (isDark ? AppColors.accentLime : AppColors.primaryTeal)
+            ? (g.isMinimal
+                ? g.textPrimary
+                : (isDark ? AppColors.accentLime : AppColors.primaryTeal))
             : g.textPrimary);
 
     return Material(

@@ -231,22 +231,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   children: [
                                     Expanded(
                                       child: _ThemeStyleOptionTile(
-                                        title: 'Nordic Minimal',
-                                        swatches: const [
-                                          Color(0xFF0B2545),
-                                          Color(0xFF0E8A98),
-                                          Color(0xFFE9EEF6),
-                                        ],
-                                        selected: themeProvider.themeStyle ==
-                                            AppThemeStyle.nordicMinimal,
-                                        onTap: () => themeProvider.setThemeStyle(
-                                          AppThemeStyle.nordicMinimal,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                    Expanded(
-                                      child: _ThemeStyleOptionTile(
                                         title: 'Forest Glass',
                                         swatches: const [
                                           Color(0xFF14452F),
@@ -257,6 +241,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                             AppThemeStyle.forestGlass,
                                         onTap: () => themeProvider.setThemeStyle(
                                           AppThemeStyle.forestGlass,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: _ThemeStyleOptionTile(
+                                        title: 'Black & White',
+                                        swatches: const [
+                                          Color(0xFF000000),
+                                          Color(0xFF71717A),
+                                          Color(0xFFFFFFFF),
+                                        ],
+                                        selected: themeProvider.themeStyle ==
+                                            AppThemeStyle.monochrome,
+                                        onTap: () => themeProvider.setThemeStyle(
+                                          AppThemeStyle.monochrome,
                                         ),
                                       ),
                                     ),
@@ -602,24 +602,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         width: 34,
                                         height: 34,
                                         decoration: BoxDecoration(
-                                          color: catColor.withValues(
-                                            alpha: isDark ? 0.22 : 0.14,
-                                          ),
+                                          color: g.isMinimal
+                                              ? g.surfaceSubtle
+                                              : catColor.withValues(
+                                                  alpha: isDark ? 0.22 : 0.14,
+                                                ),
                                           borderRadius:
                                               BorderRadius.circular(9),
                                         ),
                                         child: Icon(
                                           _getCategoryIcon(cat.icon),
-                                          color: catColor,
+                                          color: g.isMinimal
+                                              ? g.textPrimary
+                                              : catColor,
                                           size: 18,
                                         ),
                                       ),
                                       title: Text(cat.name),
                                       trailing: !cat.isDefault
                                           ? IconButton(
-                                              icon: const Icon(
+                                              icon: Icon(
                                                 Icons.delete_outline_rounded,
-                                                color: AppColors.error,
+                                                color: g.danger,
                                                 size: 19,
                                               ),
                                               onPressed: () =>
@@ -766,10 +770,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   static String _styleLabel(AppThemeStyle style) {
     switch (style) {
-      case AppThemeStyle.nordicMinimal:
-        return 'Nordic Minimal';
       case AppThemeStyle.forestGlass:
         return 'Forest Glass';
+      case AppThemeStyle.monochrome:
+        return 'Black & White';
     }
   }
 
@@ -885,11 +889,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
             ListTile(
-              leading:
-                  const Icon(Icons.lock_open_rounded, color: AppColors.error),
-              title: const Text(
+              leading: Icon(Icons.lock_open_rounded, color: g.danger),
+              title: Text(
                 'Disable App Lock',
-                style: TextStyle(color: AppColors.error),
+                style: TextStyle(color: g.danger),
               ),
               onTap: () async {
                 Navigator.pop(ctx);
@@ -1091,7 +1094,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Navigator.pop(ctx);
               provider.deleteCategory(id);
             },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: g.isMinimal ? g.primary : AppColors.error,
+              foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
+            ),
             child: const Text('Delete'),
           ),
         ],

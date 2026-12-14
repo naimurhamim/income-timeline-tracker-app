@@ -241,7 +241,7 @@ class GlassCircleButton extends StatelessWidget {
                       const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                   constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                   decoration: BoxDecoration(
-                    color: g.danger,
+                    color: g.isMinimal ? g.primary : g.danger,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                     border: Border.all(color: g.surface, width: 1.5),
                   ),
@@ -249,7 +249,7 @@ class GlassCircleButton extends StatelessWidget {
                     child: Text(
                       badgeCount > 99 ? '99+' : '$badgeCount',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: Colors.white,
+                            color: g.isMinimal ? g.onPrimary : Colors.white,
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
                           ),

@@ -59,24 +59,19 @@ class _EntryDetailDialog extends StatelessWidget {
       );
     }
 
-    final Color statusColor;
     final String statusText;
     final IconData statusIcon;
     if (entry.isReceived) {
-      statusColor = g.success;
       statusText =
           'Received on ${DateFormat('dd MMM yyyy').format(entry.receivedDate ?? DateTime.now())}';
       statusIcon = Icons.check_circle_rounded;
     } else if (entry.isDueToday) {
-      statusColor = g.warning;
       statusText = 'Due Today';
       statusIcon = Icons.today_rounded;
     } else if (entry.isOverdue) {
-      statusColor = g.danger;
       statusText = 'Overdue by ${-entry.daysRemaining}d';
       statusIcon = Icons.warning_rounded;
     } else {
-      statusColor = g.primary;
       statusText = '${entry.daysRemaining}d remaining';
       statusIcon = Icons.timelapse_rounded;
     }
@@ -281,8 +276,11 @@ class _EntryDetailDialog extends StatelessWidget {
                           child: OutlinedButton.icon(
                             onPressed: () =>
                                 _confirmDelete(context, entryProvider, entry),
-                            icon: Icon(Icons.delete_outline_rounded,
-                                size: 16, color: statusColor == g.danger ? g.danger : AppColors.error),
+                            icon: Icon(
+                              Icons.delete_outline_rounded,
+                              size: 16,
+                              color: g.danger,
+                            ),
                             label: Text(
                               'Delete',
                               style: TextStyle(color: g.danger),
@@ -380,7 +378,10 @@ class _EntryDetailDialog extends StatelessWidget {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: g.isMinimal ? g.primary : AppColors.error,
+              foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -506,9 +507,19 @@ class EntryDetailScreen extends StatelessWidget {
                         width: double.infinity,
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          gradient: isDark
-                              ? AppColors.headerGradientDark
-                              : AppColors.headerGradient,
+                          gradient: g.isMinimal
+                              ? LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    g.heroGradientStart,
+                                    g.heroGradientMid,
+                                    g.heroGradientEnd,
+                                  ],
+                                )
+                              : (isDark
+                                  ? AppColors.headerGradientDark
+                                  : AppColors.headerGradient),
                           borderRadius: BorderRadius.circular(AppRadius.xl),
                           border: Border.all(
                             color: Colors.white
@@ -590,7 +601,7 @@ class EntryDetailScreen extends StatelessWidget {
       statusText = 'Overdue by ${-entry.daysRemaining} days';
       statusIcon = Icons.warning_rounded;
     } else {
-      statusColor = AppColors.info;
+      statusColor = g.isMinimal ? g.primary : AppColors.info;
       statusText = '${entry.daysRemaining} days remaining';
       statusIcon = Icons.timelapse_rounded;
     }
@@ -801,7 +812,10 @@ class EntryDetailScreen extends StatelessWidget {
               context.read<EntryProvider>().deleteEntry(entry.id);
               Navigator.pop(context);
             },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: g.isMinimal ? g.primary : AppColors.error,
+              foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
+            ),
             child: const Text('Delete'),
           ),
         ],

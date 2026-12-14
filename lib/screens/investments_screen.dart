@@ -140,7 +140,10 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: g.isMinimal ? g.primary : AppColors.error,
+              foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -548,7 +551,11 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                 children: [
                   SlidableAction(
                     onPressed: (_) => _openAddInvestmentScreen(edit: inv),
-                    backgroundColor: AppColors.info,
+                    backgroundColor: g.isMinimal
+                        ? (isDark
+                            ? const Color(0xFF3F3F46)
+                            : const Color(0xFF52525B))
+                        : AppColors.info,
                     foregroundColor: Colors.white,
                     icon: Icons.edit_rounded,
                     label: 'Edit',
@@ -563,7 +570,11 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                       itemTitle: inv.title,
                       onDelete: () => provider.deleteInvestment(inv.id),
                     ),
-                    backgroundColor: AppColors.error,
+                    backgroundColor: g.isMinimal
+                        ? (isDark
+                            ? const Color(0xFF27272A)
+                            : const Color(0xFF18181B))
+                        : AppColors.error,
                     foregroundColor: Colors.white,
                     icon: Icons.delete_rounded,
                     label: 'Delete',
@@ -616,6 +627,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
   }) {
     final all = provider.allWallets;
     final filtered = provider.filteredWallets;
+    final isDark = theme.brightness == Brightness.dark;
 
     if (all.isEmpty && !provider.isLoading) {
       return [
@@ -674,7 +686,11 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                 children: [
                   SlidableAction(
                     onPressed: (_) => _openAddWalletScreen(edit: wallet),
-                    backgroundColor: AppColors.info,
+                    backgroundColor: g.isMinimal
+                        ? (isDark
+                            ? const Color(0xFF3F3F46)
+                            : const Color(0xFF52525B))
+                        : AppColors.info,
                     foregroundColor: Colors.white,
                     icon: Icons.edit_rounded,
                     label: 'Edit',
@@ -689,7 +705,11 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                       itemTitle: wallet.title,
                       onDelete: () => provider.deleteWallet(wallet.id),
                     ),
-                    backgroundColor: AppColors.error,
+                    backgroundColor: g.isMinimal
+                        ? (isDark
+                            ? const Color(0xFF27272A)
+                            : const Color(0xFF18181B))
+                        : AppColors.error,
                     foregroundColor: Colors.white,
                     icon: Icons.delete_rounded,
                     label: 'Delete',
@@ -745,7 +765,9 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     if (inv.isMatured() || (inv.daysUntilValidity() ?? 999) == 0) {
       return _ValidityBadgeData(
         text: text,
-        color: isDark ? const Color(0xFFFF8A80) : AppColors.error,
+        color: g.isMinimal
+            ? g.textPrimary
+            : (isDark ? const Color(0xFFFF8A80) : AppColors.error),
         icon: inv.isMatured()
             ? Icons.warning_amber_rounded
             : Icons.event_available_rounded,
@@ -755,7 +777,9 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     if (inv.isExpiringSoon()) {
       return _ValidityBadgeData(
         text: text,
-        color: isDark ? const Color(0xFFFFD180) : AppColors.warning,
+        color: g.isMinimal
+            ? g.textSecondary
+            : (isDark ? const Color(0xFFFFD180) : AppColors.warning),
         icon: Icons.schedule_rounded,
       );
     }
@@ -1124,10 +1148,12 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
             final pct =
                 totalAmount > 0 ? ((typeAmount / totalAmount) * 100).round() : 0;
             final preset = presetsByKey[typeName.trim().toLowerCase()];
-            final color = AppColors.adaptiveColor(
-              preset?.color ?? AppColors.primaryTeal,
-              isDark,
-            );
+            final color = g.isMinimal
+                ? g.primary
+                : AppColors.adaptiveColor(
+                    preset?.color ?? AppColors.primaryTeal,
+                    isDark,
+                  );
             final icon = preset?.icon ?? fallbackIcon;
             final isSelected = selectedFilter?.trim().toLowerCase() ==
                 typeName.trim().toLowerCase();
@@ -1157,10 +1183,11 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     required bool isSelected,
     required VoidCallback onTap,
   }) {
-    final selectedFg =
-        ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+    final selectedFg = g.isMinimal
+        ? g.onPrimary
+        : (ThemeData.estimateBrightnessForColor(color) == Brightness.dark
             ? Colors.white
-            : const Color(0xFF06160C);
+            : const Color(0xFF06160C));
     return GlassContainer(
       borderRadius: AppRadius.pill,
       blur: 0,
@@ -1334,10 +1361,16 @@ class _AssetRecordTile extends StatelessWidget {
     final g = context.glass;
     final isDark = theme.brightness == Brightness.dark;
     final color = AppColors.adaptiveColor(rawColor, isDark);
-    final useNavyPill = g.isMinimal && !isDark;
-    final pillFill = useNavyPill ? g.accent : g.primarySoft;
-    final pillTextFg = useNavyPill ? g.onAccent : g.primary;
-    final pillIconFg = useNavyPill ? g.heroAccent : g.primary;
+    final useBlackLightPill = g.isMinimal && !isDark;
+    final pillFill = useBlackLightPill
+        ? g.accent
+        : (g.isMinimal ? g.surfaceSubtle : g.primarySoft);
+    final pillTextFg = useBlackLightPill
+        ? g.onAccent
+        : (g.isMinimal ? g.textPrimary : g.primary);
+    final pillIconFg = useBlackLightPill
+        ? g.onAccent
+        : (g.isMinimal ? g.textPrimary : g.primary);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 4),
@@ -1354,13 +1387,21 @@ class _AssetRecordTile extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: isDark ? 0.22 : 0.14),
+                  color: g.isMinimal
+                      ? g.surfaceSubtle
+                      : color.withValues(alpha: isDark ? 0.22 : 0.14),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: color.withValues(alpha: isDark ? 0.44 : 0.22),
+                    color: g.isMinimal
+                        ? g.border
+                        : color.withValues(alpha: isDark ? 0.44 : 0.22),
                   ),
                 ),
-                child: Icon(iconData, color: color, size: 21),
+                child: Icon(
+                  iconData,
+                  color: g.isMinimal ? g.textPrimary : color,
+                  size: 21,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1446,9 +1487,11 @@ class _AssetRecordTile extends StatelessWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(AppRadius.pill),
                       border: Border.all(
-                        color: useNavyPill
+                        color: useBlackLightPill
                             ? Colors.transparent
-                            : g.primary.withValues(alpha: 0.3),
+                            : (g.isMinimal
+                                ? g.border
+                                : g.primary.withValues(alpha: 0.3)),
                       ),
                     ),
                     child: Row(

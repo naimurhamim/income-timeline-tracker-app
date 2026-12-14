@@ -30,13 +30,12 @@ Future<bool> showAmountVerificationDialog(
   final diffFormatted = formatInvestmentAmount(currency, absDiff);
   final oldFormatted = formatInvestmentAmount(currency, oldAmount);
   final newFormatted = formatInvestmentAmount(currency, newAmount);
-  final accentColor = isAdded ? AppColors.success : AppColors.error;
-
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) {
       final theme = Theme.of(ctx);
       final g = ctx.glass;
+      final accentColor = isAdded ? g.success : g.danger;
       return AlertDialog(
         backgroundColor: g.surface,
         shape: RoundedRectangleBorder(
@@ -473,7 +472,10 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: g.isMinimal ? g.primary : AppColors.error,
+              foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -747,15 +749,18 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
               preset.name.trim().toLowerCase();
           final color =
               AppColors.adaptiveColor(preset.displayColor, isDark);
+          final selectedBg = g.isMinimal
+              ? g.primary
+              : color.withValues(alpha: isDark ? 0.24 : 0.16);
+          final selectedBorder = g.isMinimal ? g.primary : color;
+          final selectedFg = g.isMinimal ? g.onPrimary : color;
 
           return GlassContainer(
             borderRadius: AppRadius.pill,
             blur: 0,
             elevated: isSelected,
-            fillColor: isSelected
-                ? color.withValues(alpha: isDark ? 0.24 : 0.16)
-                : g.glassFill,
-            borderColor: isSelected ? color : g.glassBorder,
+            fillColor: isSelected ? selectedBg : g.glassFill,
+            borderColor: isSelected ? selectedBorder : g.glassBorder,
             onTap: () {
               setState(() {
                 _selectedType = preset.name;
@@ -770,13 +775,13 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                 Icon(
                   InvestmentModel.iconDataFor(preset.icon),
                   size: 17,
-                  color: isSelected ? color : g.textSecondary,
+                  color: isSelected ? selectedFg : g.textSecondary,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   preset.name,
                   style: TextStyle(
-                    color: isSelected ? color : g.textPrimary,
+                    color: isSelected ? selectedFg : g.textPrimary,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                     fontSize: 13,
                   ),
@@ -935,11 +940,11 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: (isAdded ? AppColors.success : AppColors.error)
+                  color: (isAdded ? g.success : g.danger)
                       .withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: (isAdded ? AppColors.success : AppColors.error)
+                    color: (isAdded ? g.success : g.danger)
                         .withValues(alpha: 0.35),
                   ),
                 ),
@@ -950,7 +955,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                           ? Icons.add_circle_outline_rounded
                           : Icons.remove_circle_outline_rounded,
                       size: 18,
-                      color: isAdded ? AppColors.success : AppColors.error,
+                      color: isAdded ? g.success : g.danger,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -961,7 +966,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: isAdded ? AppColors.success : AppColors.error,
+                          color: isAdded ? g.success : g.danger,
                         ),
                       ),
                     ),

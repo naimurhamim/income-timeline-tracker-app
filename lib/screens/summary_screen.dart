@@ -50,15 +50,20 @@ class _SummaryScreenState extends State<SummaryScreen> {
         upcoming: m['upcoming'] as double,
       );
     }).toList();
-    final donutSegments = amountByType.entries
-        .map(
-          (e) => DonutSegment(
-            label: e.key,
-            value: e.value,
-            color: _getCategoryColor(e.key, isDark),
-          ),
-        )
-        .toList();
+    final nonZeroTypeEntries =
+        amountByType.entries.where((e) => e.value > 0).toList();
+    final monoPalette =
+        isDark ? GlassTokens.monoChartDark : GlassTokens.monoChartLight;
+    final donutSegments = List<DonutSegment>.generate(nonZeroTypeEntries.length, (i) {
+      final e = nonZeroTypeEntries[i];
+      return DonutSegment(
+        label: e.key,
+        value: e.value,
+        color: g.isMinimal
+            ? monoPalette[i % monoPalette.length]
+            : _getCategoryColor(e.key, isDark, g: g),
+      );
+    });
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -142,7 +147,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                                   .getEstimatedYearlyTotal(_selectedYear),
                             ),
                             Icons.schedule_rounded,
-                            AppColors.warning,
+                            g.isMinimal ? g.textPrimary : AppColors.warning,
                           ),
                         ),
                         const SizedBox(width: AppSpacing.md),
@@ -156,7 +161,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                               entryProvider.getYearlyReceived(_selectedYear),
                             ),
                             Icons.check_circle_rounded,
-                            AppColors.success,
+                            g.isMinimal ? g.textPrimary : AppColors.success,
                           ),
                         ),
                       ],
@@ -248,58 +253,65 @@ class _SummaryScreenState extends State<SummaryScreen> {
                             const SizedBox(height: AppSpacing.md),
                             Divider(height: 1, color: g.border),
                             const SizedBox(height: AppSpacing.xs),
-                            ...amountByType.entries.map((e) {
-                              final percentage = totalByType > 0
-                                  ? (e.value / totalByType * 100)
-                                  : 0.0;
-                              final dotColor = _getCategoryColor(e.key, isDark);
+                            for (var i = 0;
+                                i < nonZeroTypeEntries.length;
+                                i++) ...[
+                              () {
+                                final e = nonZeroTypeEntries[i];
+                                final percentage = totalByType > 0
+                                    ? (e.value / totalByType * 100)
+                                    : 0.0;
+                                final dotColor = g.isMinimal
+                                    ? monoPalette[i % monoPalette.length]
+                                    : _getCategoryColor(e.key, isDark, g: g);
 
-                              return Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 6),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 9,
-                                      height: 9,
-                                      decoration: BoxDecoration(
-                                        color: dotColor,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        e.key,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                          color: g.textPrimary,
-                                          fontWeight: FontWeight.w600,
+                                return Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 6),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 9,
+                                        height: 9,
+                                        decoration: BoxDecoration(
+                                          color: dotColor,
+                                          shape: BoxShape.circle,
                                         ),
                                       ),
-                                    ),
-                                    Text(
-                                      '${percentage.toStringAsFixed(0)}%',
-                                      style:
-                                          theme.textTheme.labelMedium?.copyWith(
-                                        color: g.textSecondary,
-                                        fontWeight: FontWeight.w700,
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          e.key,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                            color: g.textPrimary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Text(
-                                      currencyFormat.format(e.value),
-                                      style:
-                                          theme.textTheme.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.w800,
+                                      Text(
+                                        '${percentage.toStringAsFixed(0)}%',
+                                        style: theme.textTheme.labelMedium
+                                            ?.copyWith(
+                                          color: g.textSecondary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }),
+                                      const SizedBox(width: 14),
+                                      Text(
+                                        currencyFormat.format(e.value),
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }(),
+                            ],
                           ],
                         ),
                       ),
@@ -493,10 +505,16 @@ class _SummaryScreenState extends State<SummaryScreen> {
                 width: 30,
                 height: 30,
                 decoration: BoxDecoration(
-                  color: adapted.withValues(alpha: isDark ? 0.22 : 0.12),
+                  color: g.isMinimal
+                      ? g.surfaceSubtle
+                      : adapted.withValues(alpha: isDark ? 0.22 : 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(icon, color: adapted, size: 17),
+                child: Icon(
+                  icon,
+                  color: g.isMinimal ? g.textPrimary : adapted,
+                  size: 17,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -528,7 +546,29 @@ class _SummaryScreenState extends State<SummaryScreen> {
     );
   }
 
-  Color _getCategoryColor(String type, bool isDark) {
+  Color _getCategoryColor(
+    String type,
+    bool isDark, {
+    required GlassTokens g,
+  }) {
+    if (g.isMinimal) {
+      final palette =
+          isDark ? GlassTokens.monoChartDark : GlassTokens.monoChartLight;
+      switch (type.toLowerCase()) {
+        case 'fd':
+          return palette[0];
+        case 'savings':
+          return palette[1];
+        case 'dps':
+          return palette[2];
+        case 'bond':
+          return palette[3];
+        case 'insurance':
+          return palette[4];
+        default:
+          return palette[5];
+      }
+    }
     switch (type.toLowerCase()) {
       case 'fd':
         return AppColors.adaptiveColor(AppColors.primaryTeal, isDark);

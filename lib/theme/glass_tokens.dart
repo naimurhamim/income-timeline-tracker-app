@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 /// Selectable visual design styles persisted per user preference.
 enum AppThemeStyle {
-  nordicMinimal,
   forestGlass,
+  monochrome,
 }
 
 /// Consistent spacing scale (4/8dp rhythm).
@@ -58,7 +58,7 @@ abstract final class AppLayout {
 }
 
 /// Semantic color, hero gradient, and surface tokens supporting both
-/// Nordic Minimal and Forest Glass theme styles.
+/// Forest Glass and Black & White monochrome theme styles.
 @immutable
 class GlassTokens extends ThemeExtension<GlassTokens> {
   const GlassTokens({
@@ -141,13 +141,31 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
   final Color heroInnerBorder;
   final Color heroAccent;
 
+  static const List<Color> monoChartLight = [
+    Color(0xFF111111),
+    Color(0xFF3F3F46),
+    Color(0xFF6B6B73),
+    Color(0xFF9A9AA2),
+    Color(0xFFC4C4CC),
+    Color(0xFFDCDCE2),
+  ];
+
+  static const List<Color> monoChartDark = [
+    Color(0xFFFFFFFF),
+    Color(0xFFD4D4D8),
+    Color(0xFFA1A1AA),
+    Color(0xFF71717A),
+    Color(0xFF52525B),
+    Color(0xFF3F3F46),
+  ];
+
   /// Resolves the appropriate token palette for [style] and [isDark].
   static GlassTokens forStyle(AppThemeStyle style, {required bool isDark}) {
     switch (style) {
-      case AppThemeStyle.nordicMinimal:
-        return isDark ? nordicDark : nordicLight;
       case AppThemeStyle.forestGlass:
         return isDark ? dark : light;
+      case AppThemeStyle.monochrome:
+        return isDark ? monoDark : monoLight;
     }
   }
 
@@ -233,86 +251,86 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
     heroAccent: Color(0xFF6EF094),
   );
 
-  static const GlassTokens nordicLight = GlassTokens(
-    bg: Color(0xFFE9EEF6),
-    bgGradientTop: Color(0xFFEDF2F8),
-    bgGradientBottom: Color(0xFFE3EAF4),
-    orbPrimary: Color(0xFFD6E2F0),
-    orbAccent: Color(0xFF0E8A98),
-    orbSecondary: Color(0xFFCFDCEB),
-    glassFill: Color(0xFFF7F9FD),
-    glassFillElevated: Color(0xFFFFFFFF),
-    glassBorder: Color(0xFFD6DFED),
-    glassShadow: Color(0x180B2545),
+  static const GlassTokens monoLight = GlassTokens(
+    bg: Color(0xFFFFFFFF),
+    bgGradientTop: Color(0xFFFFFFFF),
+    bgGradientBottom: Color(0xFFF7F7F8),
+    orbPrimary: Color(0xFFE4E4E7),
+    orbAccent: Color(0xFFD4D4D8),
+    orbSecondary: Color(0xFFF4F4F5),
+    glassFill: Color(0xFFF5F5F7),
+    glassFillElevated: Color(0xFFFAFAFB),
+    glassBorder: Color(0xFFE2E2E6),
+    glassShadow: Color(0x12000000),
     surface: Color(0xFFFFFFFF),
-    surfaceSubtle: Color(0xFFEAF0F7),
-    primary: Color(0xFF0E8A98),
+    surfaceSubtle: Color(0xFFEDEDEF),
+    primary: Color(0xFF111111),
     onPrimary: Color(0xFFFFFFFF),
-    accent: Color(0xFF0B2545),
+    accent: Color(0xFF1F1F23),
     onAccent: Color(0xFFFFFFFF),
-    primarySoft: Color(0x180E8A98),
-    textPrimary: Color(0xFF0B2545),
-    textSecondary: Color(0xFF5D708A),
-    border: Color(0xFFD6DFED),
-    success: Color(0xFF0F8B78),
-    warning: Color(0xFFD97706),
-    danger: Color(0xFFDC2626),
-    navDockFill: Color(0xFF0B2545),
-    navDockBorder: Color(0x28FFFFFF),
-    navIconInactive: Color(0xB8D6E4F4),
-    navIconActiveBg: Color(0xFF0E8A98),
-    navIconActiveFg: Color(0xFFFFFFFF),
+    primarySoft: Color(0x12000000),
+    textPrimary: Color(0xFF0A0A0B),
+    textSecondary: Color(0xFF6B6B73),
+    border: Color(0xFFE4E4E7),
+    success: Color(0xFF18181B),
+    warning: Color(0xFF52525B),
+    danger: Color(0xFF27272A),
+    navDockFill: Color(0xFF111111),
+    navDockBorder: Color(0x1FFFFFFF),
+    navIconInactive: Color(0xFFA1A1AA),
+    navIconActiveBg: Color(0xFFFFFFFF),
+    navIconActiveFg: Color(0xFF000000),
     isMinimal: true,
-    heroGradientStart: Color(0xFF0B2545),
-    heroGradientMid: Color(0xFF0F3159),
-    heroGradientEnd: Color(0xFF133B66),
+    heroGradientStart: Color(0xFF18181B),
+    heroGradientMid: Color(0xFF111113),
+    heroGradientEnd: Color(0xFF09090B),
     heroFg: Color(0xFFFFFFFF),
-    heroSubFg: Color(0xC8D6E4F4),
+    heroSubFg: Color(0xC8D4D4D8),
     heroPillBg: Color(0x24FFFFFF),
-    heroInnerBg: Color(0x4506172C),
-    heroInnerBorder: Color(0x2AFFFFFF),
-    heroAccent: Color(0xFF1CC5D4),
+    heroInnerBg: Color(0xFF232327),
+    heroInnerBorder: Color(0x26FFFFFF),
+    heroAccent: Color(0xFFFFFFFF),
   );
 
-  static const GlassTokens nordicDark = GlassTokens(
-    bg: Color(0xFF071324),
-    bgGradientTop: Color(0xFF0B1C34),
-    bgGradientBottom: Color(0xFF050E1C),
-    orbPrimary: Color(0xFF102A4A),
-    orbAccent: Color(0xFF1CC5D4),
-    orbSecondary: Color(0xFF0B1E36),
-    glassFill: Color(0xFF0E2038),
-    glassFillElevated: Color(0xFF132A48),
-    glassBorder: Color(0x26A8C8EC),
-    glassShadow: Color(0x66000000),
-    surface: Color(0xFF0F233E),
-    surfaceSubtle: Color(0xFF163050),
-    primary: Color(0xFF1CC5D4),
-    onPrimary: Color(0xFF051824),
-    accent: Color(0xFF1CC5D4),
-    onAccent: Color(0xFF051824),
-    primarySoft: Color(0x241CC5D4),
-    textPrimary: Color(0xFFF1F5FB),
-    textSecondary: Color(0xFF8EA7C4),
-    border: Color(0x26A8C8EC),
-    success: Color(0xFF2DD4BF),
-    warning: Color(0xFFFBBF24),
-    danger: Color(0xFFFF6B6B),
-    navDockFill: Color(0xF00B1C33),
-    navDockBorder: Color(0x26A8C8EC),
-    navIconInactive: Color(0xFF8EA7C4),
-    navIconActiveBg: Color(0xFF1CC5D4),
-    navIconActiveFg: Color(0xFF051824),
+  static const GlassTokens monoDark = GlassTokens(
+    bg: Color(0xFF000000),
+    bgGradientTop: Color(0xFF060606),
+    bgGradientBottom: Color(0xFF000000),
+    orbPrimary: Color(0xFF1F1F23),
+    orbAccent: Color(0xFF141416),
+    orbSecondary: Color(0xFF0E0E10),
+    glassFill: Color(0xFF0E0E10),
+    glassFillElevated: Color(0xFF161618),
+    glassBorder: Color(0x26FFFFFF),
+    glassShadow: Color(0x99000000),
+    surface: Color(0xFF0E0E10),
+    surfaceSubtle: Color(0xFF1C1C1F),
+    primary: Color(0xFFFFFFFF),
+    onPrimary: Color(0xFF000000),
+    accent: Color(0xFFE4E4E7),
+    onAccent: Color(0xFF09090B),
+    primarySoft: Color(0x1FFFFFFF),
+    textPrimary: Color(0xFFF5F5F7),
+    textSecondary: Color(0xFF9A9AA2),
+    border: Color(0x24FFFFFF),
+    success: Color(0xFFE4E4E7),
+    warning: Color(0xFFB4B4BC),
+    danger: Color(0xFFD4D4D8),
+    navDockFill: Color(0xF20D0D0F),
+    navDockBorder: Color(0x2EFFFFFF),
+    navIconInactive: Color(0xFF8A8A93),
+    navIconActiveBg: Color(0xFFFFFFFF),
+    navIconActiveFg: Color(0xFF000000),
     isMinimal: true,
-    heroGradientStart: Color(0xFF0F2C4F),
-    heroGradientMid: Color(0xFF0D3A57),
-    heroGradientEnd: Color(0xFF0E5369),
-    heroFg: Color(0xFFF4F8FC),
-    heroSubFg: Color(0xC8C9DFF2),
-    heroPillBg: Color(0x241CC5D4),
-    heroInnerBg: Color(0x55061426),
-    heroInnerBorder: Color(0x331CC5D4),
-    heroAccent: Color(0xFF1CC5D4),
+    heroGradientStart: Color(0xFF18181B),
+    heroGradientMid: Color(0xFF111113),
+    heroGradientEnd: Color(0xFF09090B),
+    heroFg: Color(0xFFFFFFFF),
+    heroSubFg: Color(0xB8E4E4E7),
+    heroPillBg: Color(0x1FFFFFFF),
+    heroInnerBg: Color(0xFF060607),
+    heroInnerBorder: Color(0x26FFFFFF),
+    heroAccent: Color(0xFFFFFFFF),
   );
 
   @override

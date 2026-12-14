@@ -250,6 +250,7 @@ class EntriesScreenState extends State<EntriesScreen>
     required double yearlyEst,
   }) {
     final g = context.glass;
+    final isDark = theme.brightness == Brightness.dark;
     if (entries.isEmpty) {
       return Center(
         child: Padding(
@@ -441,8 +442,9 @@ class EntriesScreenState extends State<EntriesScreen>
                     );
                   }
                 },
-                backgroundColor: AppColors.success,
-                foregroundColor: Colors.white,
+                backgroundColor:
+                    g.isMinimal ? g.primary : AppColors.success,
+                foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
                 icon: entry.isReceived
                     ? Icons.undo_rounded
                     : Icons.check_rounded,
@@ -463,7 +465,11 @@ class EntriesScreenState extends State<EntriesScreen>
                     ),
                   );
                 },
-                backgroundColor: AppColors.info,
+                backgroundColor: g.isMinimal
+                    ? (isDark
+                        ? const Color(0xFF3F3F46)
+                        : const Color(0xFF52525B))
+                    : AppColors.info,
                 foregroundColor: Colors.white,
                 icon: Icons.edit_rounded,
                 label: 'Edit',
@@ -471,7 +477,11 @@ class EntriesScreenState extends State<EntriesScreen>
               ),
               SlidableAction(
                 onPressed: (_) => _confirmDelete(provider, entry.id),
-                backgroundColor: AppColors.error,
+                backgroundColor: g.isMinimal
+                    ? (isDark
+                        ? const Color(0xFF27272A)
+                        : const Color(0xFF18181B))
+                    : AppColors.error,
                 foregroundColor: Colors.white,
                 icon: Icons.delete_rounded,
                 label: 'Delete',
@@ -522,7 +532,10 @@ class EntriesScreenState extends State<EntriesScreen>
               Navigator.pop(ctx);
               provider.deleteEntry(id);
             },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: g.isMinimal ? g.primary : AppColors.error,
+              foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
+            ),
             child: const Text('Delete'),
           ),
         ],

@@ -283,6 +283,7 @@ class _LockScreenState extends State<LockScreen>
 
   @override
   Widget build(BuildContext context) {
+    final g = context.glass;
     final account = _maybeWatchAccount(context);
     final locked = _authService.isLockedOut;
     final remainingSecs = _authService.remainingLockout.inSeconds + 1;
@@ -293,11 +294,13 @@ class _LockScreenState extends State<LockScreen>
     return Scaffold(
       body: Container(
         width: double.infinity,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF0B1A12), Color(0xFF14452F)],
+            colors: g.isMinimal
+                ? const [Color(0xFF000000), Color(0xFF141416)]
+                : const [Color(0xFF0B1A12), Color(0xFF14452F)],
           ),
         ),
         child: SafeArea(
@@ -369,10 +372,12 @@ class _LockScreenState extends State<LockScreen>
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.verified_user_outlined,
                                   size: 14,
-                                  color: AppColors.accentLime,
+                                  color: g.isMinimal
+                                      ? Colors.white
+                                      : AppColors.accentLime,
                                 ),
                                 const SizedBox(width: 6),
                                 Flexible(
@@ -419,11 +424,15 @@ class _LockScreenState extends State<LockScreen>
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: filled
-                                    ? AppColors.accentLime
+                                    ? (g.isMinimal
+                                        ? Colors.white
+                                        : AppColors.accentLime)
                                     : Colors.white.withValues(alpha: 0.3),
                                 border: Border.all(
                                   color: filled
-                                      ? AppColors.accentLime
+                                      ? (g.isMinimal
+                                          ? Colors.white
+                                          : AppColors.accentLime)
                                       : Colors.white.withValues(alpha: 0.5),
                                   width: 2,
                                 ),
@@ -441,8 +450,10 @@ class _LockScreenState extends State<LockScreen>
                           child: Text(
                             displayError,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Color(0xFFFF6B6B),
+                            style: TextStyle(
+                              color: g.isMinimal
+                                  ? const Color(0xFFD4D4D8)
+                                  : const Color(0xFFFF6B6B),
                               fontSize: 13,
                             ),
                           ),

@@ -362,15 +362,18 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
           int.parse(cat.color.replaceFirst('#', '0xFF')),
         );
         final color = AppColors.adaptiveColor(rawColor, isDark);
+        final selectedBg = g.isMinimal
+            ? g.primary
+            : color.withValues(alpha: isDark ? 0.24 : 0.16);
+        final selectedBorder = g.isMinimal ? g.primary : color;
+        final selectedFg = g.isMinimal ? g.onPrimary : color;
 
         return GlassContainer(
           borderRadius: AppRadius.pill,
           blur: 0,
           elevated: isSelected,
-          fillColor: isSelected
-              ? color.withValues(alpha: isDark ? 0.24 : 0.16)
-              : g.glassFill,
-          borderColor: isSelected ? color : g.glassBorder,
+          fillColor: isSelected ? selectedBg : g.glassFill,
+          borderColor: isSelected ? selectedBorder : g.glassBorder,
           onTap: () {
             setState(() {
               _selectedType = cat.name;
@@ -384,13 +387,13 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
               Icon(
                 _getCategoryIcon(cat.icon),
                 size: 17,
-                color: isSelected ? color : g.textSecondary,
+                color: isSelected ? selectedFg : g.textSecondary,
               ),
               const SizedBox(width: 6),
               Text(
                 cat.name,
                 style: TextStyle(
-                  color: isSelected ? color : g.textPrimary,
+                  color: isSelected ? selectedFg : g.textPrimary,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   fontSize: 13,
                 ),

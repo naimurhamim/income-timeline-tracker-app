@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/auth_service.dart';
-import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_toast.dart';
 
@@ -181,11 +180,11 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
       ),
       body: _isSettingRecovery
           ? _buildRecoveryStep(theme, g)
-          : _buildPinStep(theme),
+          : _buildPinStep(theme, g),
     );
   }
 
-  Widget _buildPinStep(ThemeData theme) {
+  Widget _buildPinStep(ThemeData theme, GlassTokens g) {
     final current = _isConfirming ? _confirmPin : _pin;
 
     return LayoutBuilder(
@@ -201,7 +200,7 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                       ? Icons.lock_reset_rounded
                       : Icons.lock_rounded,
                   size: 56,
-                  color: AppColors.primaryTeal,
+                  color: g.primary,
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -232,12 +231,9 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                       height: 16,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color:
-                            filled ? AppColors.primaryTeal : Colors.transparent,
+                        color: filled ? g.primary : Colors.transparent,
                         border: Border.all(
-                          color: filled
-                              ? AppColors.primaryTeal
-                              : theme.dividerColor,
+                          color: filled ? g.primary : theme.dividerColor,
                           width: 2,
                         ),
                       ),
@@ -250,8 +246,8 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                   duration: const Duration(milliseconds: 200),
                   child: Text(
                     _errorMessage,
-                    style: const TextStyle(
-                      color: AppColors.error,
+                    style: TextStyle(
+                      color: g.danger,
                       fontSize: 13,
                     ),
                   ),

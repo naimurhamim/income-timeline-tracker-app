@@ -287,8 +287,8 @@ class AccountCard extends StatelessWidget {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: g.danger,
-              foregroundColor: Colors.white,
+              backgroundColor: g.isMinimal ? g.primary : g.danger,
+              foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Sign Out & Clear'),
@@ -319,8 +319,8 @@ class AccountCard extends StatelessWidget {
             ),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: g.danger,
-                foregroundColor: Colors.white,
+                backgroundColor: g.isMinimal ? g.primary : g.danger,
+                foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
               ),
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('Sign Out Anyway'),

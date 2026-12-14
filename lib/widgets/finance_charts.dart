@@ -477,15 +477,18 @@ class CategoryDonutChart extends StatelessWidget {
     final nonZero = segments.where((s) => s.value > 0).toList();
     final total = nonZero.fold<double>(0, (sum, s) => sum + s.value);
 
-    final adaptedSegments = nonZero
-        .map(
-          (s) => DonutSegment(
-            label: s.label,
-            value: s.value,
-            color: AppColors.adaptiveColor(s.color, dark),
-          ),
-        )
-        .toList();
+    final monoPalette =
+        dark ? GlassTokens.monoChartDark : GlassTokens.monoChartLight;
+    final adaptedSegments = List<DonutSegment>.generate(nonZero.length, (i) {
+      final s = nonZero[i];
+      return DonutSegment(
+        label: s.label,
+        value: s.value,
+        color: g.isMinimal
+            ? monoPalette[i % monoPalette.length]
+            : AppColors.adaptiveColor(s.color, dark),
+      );
+    });
 
     final donut = SizedBox(
       width: size,

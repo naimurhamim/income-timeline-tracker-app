@@ -7,7 +7,7 @@ class ThemeProvider extends ChangeNotifier {
   static const String _stylePrefKey = 'theme_style_v1';
 
   ThemeMode _themeMode = ThemeMode.system;
-  AppThemeStyle _themeStyle = AppThemeStyle.nordicMinimal;
+  AppThemeStyle _themeStyle = AppThemeStyle.forestGlass;
 
   ThemeMode get themeMode => _themeMode;
   AppThemeStyle get themeStyle => _themeStyle;
@@ -29,10 +29,14 @@ class ThemeProvider extends ChangeNotifier {
       }
 
       if (savedStyle != null) {
-        _themeStyle = AppThemeStyle.values.firstWhere(
-          (s) => s.name == savedStyle,
-          orElse: () => AppThemeStyle.nordicMinimal,
-        );
+        if (savedStyle == 'nordicMinimal') {
+          _themeStyle = AppThemeStyle.monochrome;
+        } else {
+          _themeStyle = AppThemeStyle.values.firstWhere(
+            (s) => s.name == savedStyle,
+            orElse: () => AppThemeStyle.forestGlass,
+          );
+        }
         changed = true;
       }
 

@@ -438,8 +438,10 @@ class _DashboardHeroCard extends StatelessWidget {
                 ),
                 child: Text(
                   '$pct%',
-                  style: const TextStyle(
-                    color: Color(0xFF051824),
+                  style: TextStyle(
+                    color: g.isMinimal
+                        ? const Color(0xFF0A0A0B)
+                        : const Color(0xFF06160C),
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                   ),
@@ -468,18 +470,22 @@ class _DashboardHeroCard extends StatelessWidget {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: g.danger.withValues(alpha: 0.2),
+                  color: g.isMinimal
+                      ? g.heroPillBg
+                      : g.danger.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                   border: Border.all(
-                    color: g.danger.withValues(alpha: 0.45),
+                    color: g.isMinimal
+                        ? g.heroInnerBorder
+                        : g.danger.withValues(alpha: 0.45),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.warning_amber_rounded,
                       size: 14,
-                      color: Color(0xFFFFD2D2),
+                      color: g.isMinimal ? g.heroFg : const Color(0xFFFFD2D2),
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -487,17 +493,18 @@ class _DashboardHeroCard extends StatelessWidget {
                         pastOverdueLabel!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFFFFECEC),
+                        style: TextStyle(
+                          color:
+                              g.isMinimal ? g.heroFg : const Color(0xFFFFECEC),
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
                       size: 15,
-                      color: Color(0xFFFFECEC),
+                      color: g.isMinimal ? g.heroFg : const Color(0xFFFFECEC),
                     ),
                   ],
                 ),
@@ -663,7 +670,7 @@ class _UpcomingOverviewCard extends StatelessWidget {
     }
 
     final next = upcomingAll.first;
-    final previewRest = upcomingAll.skip(1).take(3).toList();
+    final previewRest = upcomingAll.skip(1).take(19).toList();
     final Color statusColor;
     final String statusLabel;
     if (next.isDueToday) {
@@ -688,41 +695,49 @@ class _UpcomingOverviewCard extends StatelessWidget {
           // Top row: NEXT UPCOMING + status chip + Receive button
           Row(
             children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: g.accent,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Text(
-                  'NEXT UPCOMING',
-                  style: TextStyle(
-                    color: g.onAccent,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.7,
-                  ),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: g.accent,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        'NEXT UPCOMING',
+                        style: TextStyle(
+                          color: g.onAccent,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        statusLabel,
+                        style: TextStyle(
+                          color: statusColor,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Text(
-                  statusLabel,
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const Spacer(),
+              const SizedBox(width: 8),
               FilledButton.tonalIcon(
                 onPressed: () => showMarkReceivedDialog(
                   context,
@@ -801,9 +816,13 @@ class _UpcomingOverviewCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Row(
                         children: [
-                          Text(
-                            '${next.type} · ${DateFormat('dd MMM yy').format(next.expectedDate)}',
-                            style: theme.textTheme.bodySmall,
+                          Flexible(
+                            child: Text(
+                              '${next.type} · ${DateFormat('dd MMM yy').format(next.expectedDate)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall,
+                            ),
                           ),
                           if (next.isRecurring) ...[
                             const SizedBox(width: 5),
@@ -889,33 +908,35 @@ class _UpcomingOverviewCard extends StatelessWidget {
               ),
           ],
 
-          const SizedBox(height: 8),
-          Divider(height: 1, color: g.border),
-          InkWell(
-            onTap: onSeeAll,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 2),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'View all ${upcomingAll.length} upcoming',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: g.primary,
-                      fontWeight: FontWeight.w700,
+          if (upcomingAll.length > 20) ...[
+            const SizedBox(height: 8),
+            Divider(height: 1, color: g.border),
+            InkWell(
+              onTap: onSeeAll,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 2),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'View all ${upcomingAll.length} upcoming',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: g.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.arrow_forward_rounded,
-                    size: 16,
-                    color: g.primary,
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: g.primary,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1365,7 +1386,7 @@ class _NotificationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = context.glass;
-    final accentColor = _typeColor(isDark);
+    final accentColor = _typeColor(g, isDark);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1421,7 +1442,18 @@ class _NotificationTile extends StatelessWidget {
     );
   }
 
-  Color _typeColor(bool isDark) {
+  Color _typeColor(GlassTokens g, bool isDark) {
+    if (g.isMinimal) {
+      switch (item.type) {
+        case 'overdue':
+        case 'inv_matured':
+        case 'today':
+        case 'inv_today':
+          return g.textPrimary;
+        default:
+          return g.textSecondary;
+      }
+    }
     switch (item.type) {
       case 'overdue':
       case 'inv_matured':
