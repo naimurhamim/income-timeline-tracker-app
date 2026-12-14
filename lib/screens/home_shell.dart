@@ -350,7 +350,7 @@ class _HomeShellState extends State<HomeShell> {
             ],
           ),
         ),
-        floatingActionButton: _currentIndex <= 2
+        floatingActionButton: (_currentIndex == 1 || _currentIndex == 2)
             ? FloatingActionButton(
                 onPressed: _openAddAction,
                 child: const Icon(Icons.add_rounded, size: 28),
@@ -392,7 +392,7 @@ class _HomeShellState extends State<HomeShell> {
                           AnimatedSize(
                             duration: const Duration(milliseconds: 220),
                             curve: Curves.easeOutCubic,
-                            child: _currentIndex <= 2
+                            child: (_currentIndex == 1 || _currentIndex == 2)
                                 ? Padding(
                                     padding: const EdgeInsets.only(
                                       left: AppSpacing.sm,
@@ -433,8 +433,12 @@ class _InlineAddActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = context.glass;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final fill = dark ? AppColors.accentMintLight : g.surface;
-    final fg = dark ? const Color(0xFF06160C) : g.primary;
+    final fill = g.isMinimal
+        ? g.primary
+        : (dark ? AppColors.accentMintLight : g.surface);
+    final fg = g.isMinimal
+        ? g.onPrimary
+        : (dark ? const Color(0xFF06160C) : g.primary);
 
     return Tooltip(
       message: tooltip,
@@ -444,28 +448,32 @@ class _InlineAddActionButton extends StatelessWidget {
           onTap: onTap,
           customBorder: const CircleBorder(),
           child: Container(
-            width: 58,
-            height: 58,
+            width: 50,
+            height: 50,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: fill,
               border: Border.all(
-                color: dark
-                    ? Colors.white.withValues(alpha: 0.28)
-                    : g.primary.withValues(alpha: 0.24),
-                width: 1.5,
+                color: g.isMinimal
+                    ? Colors.white.withValues(alpha: 0.24)
+                    : (dark
+                        ? Colors.white.withValues(alpha: 0.28)
+                        : g.primary.withValues(alpha: 0.24)),
+                width: 1.3,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: dark
-                      ? AppColors.accentMintLight.withValues(alpha: 0.28)
-                      : g.glassShadow,
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
+                  color: g.isMinimal
+                      ? g.glassShadow
+                      : (dark
+                          ? AppColors.accentMintLight.withValues(alpha: 0.28)
+                          : g.glassShadow),
+                  blurRadius: 14,
+                  offset: const Offset(0, 5),
                 ),
               ],
             ),
-            child: Icon(Icons.add_rounded, color: fg, size: 28),
+            child: Icon(Icons.add_rounded, color: fg, size: 24),
           ),
         ),
       ),
@@ -488,67 +496,111 @@ class _FloatingGlassNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = context.glass;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(36),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-          decoration: BoxDecoration(
-            color: g.navDockFill,
-            borderRadius: BorderRadius.circular(36),
-            border: Border.all(color: g.navDockBorder, width: 1.1),
-            boxShadow: [
-              BoxShadow(
-                color: g.glassShadow,
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
+    final dock = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      decoration: BoxDecoration(
+        color: g.navDockFill,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: g.navDockBorder, width: 1.1),
+        boxShadow: [
+          BoxShadow(
+            color: g.glassShadow,
+            blurRadius: g.isMinimal ? 16 : 20,
+            offset: const Offset(0, 6),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _NavOrbButton(
-                icon: Icons.home_outlined,
-                activeIcon: Icons.home_rounded,
-                tooltip: 'Dashboard',
-                selected: selectedIndex == 0,
-                onTap: () => onSelect(0),
-              ),
-              _NavOrbButton(
-                icon: Icons.receipt_long_outlined,
-                activeIcon: Icons.receipt_long_rounded,
-                tooltip: 'Entries',
-                selected: selectedIndex == 1,
-                onTap: () => onSelect(1),
-              ),
-              _NavOrbButton(
-                icon: Icons.account_balance_wallet_outlined,
-                activeIcon: Icons.account_balance_wallet_rounded,
-                tooltip: 'Assets',
-                selected: selectedIndex == 2,
-                onTap: () => onSelect(2),
-              ),
-              _NavOrbButton(
-                icon: Icons.bar_chart_outlined,
-                activeIcon: Icons.bar_chart_rounded,
-                tooltip: 'Summary',
-                selected: selectedIndex == 3,
-                onTap: () => onSelect(3),
-              ),
-              _NavOrbButton(
-                icon: Icons.person_outline_rounded,
-                activeIcon: Icons.person_rounded,
-                tooltip: 'Settings',
-                selected: selectedIndex == 4,
-                showDot: hasUpdate,
-                onTap: () => onSelect(4),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final slotWidth = constraints.maxWidth / 5;
+          final indicatorWidth = (slotWidth - 6).clamp(38.0, 52.0);
+          final left =
+              selectedIndex * slotWidth + (slotWidth - indicatorWidth) / 2;
+
+          return SizedBox(
+            height: 42,
+            child: Stack(
+              children: [
+                AnimatedPositioned(
+                  key: const Key('nav_sliding_indicator'),
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                  left: left,
+                  top: 0,
+                  bottom: 0,
+                  width: indicatorWidth,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      color: g.navIconActiveBg,
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _NavOrbButton(
+                        icon: Icons.home_outlined,
+                        activeIcon: Icons.home_rounded,
+                        tooltip: 'Dashboard',
+                        selected: selectedIndex == 0,
+                        onTap: () => onSelect(0),
+                      ),
+                    ),
+                    Expanded(
+                      child: _NavOrbButton(
+                        icon: Icons.receipt_long_outlined,
+                        activeIcon: Icons.receipt_long_rounded,
+                        tooltip: 'Entries',
+                        selected: selectedIndex == 1,
+                        onTap: () => onSelect(1),
+                      ),
+                    ),
+                    Expanded(
+                      child: _NavOrbButton(
+                        icon: Icons.account_balance_wallet_outlined,
+                        activeIcon: Icons.account_balance_wallet_rounded,
+                        tooltip: 'Assets',
+                        selected: selectedIndex == 2,
+                        onTap: () => onSelect(2),
+                      ),
+                    ),
+                    Expanded(
+                      child: _NavOrbButton(
+                        icon: Icons.bar_chart_outlined,
+                        activeIcon: Icons.bar_chart_rounded,
+                        tooltip: 'Summary',
+                        selected: selectedIndex == 3,
+                        onTap: () => onSelect(3),
+                      ),
+                    ),
+                    Expanded(
+                      child: _NavOrbButton(
+                        icon: Icons.person_outline_rounded,
+                        activeIcon: Icons.person_rounded,
+                        tooltip: 'Settings',
+                        selected: selectedIndex == 4,
+                        showDot: hasUpdate,
+                        onTap: () => onSelect(4),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(28),
+      child: g.isMinimal
+          ? dock
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: dock,
+            ),
     );
   }
 }
@@ -582,22 +634,20 @@ class _NavOrbButton extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppRadius.pill),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: selected ? g.navIconActiveBg : Colors.transparent,
-            ),
+          child: SizedBox(
+            height: 42,
             child: Center(
-              child: _SettingsDotIcon(
-                showDot: showDot,
-                icon: Icon(
-                  selected ? activeIcon : icon,
-                  size: 22,
-                  color: selected ? g.navIconActiveFg : g.navIconInactive,
+              child: AnimatedScale(
+                scale: selected ? 1.06 : 1.0,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: _SettingsDotIcon(
+                  showDot: showDot,
+                  icon: Icon(
+                    selected ? activeIcon : icon,
+                    size: 21,
+                    color: selected ? g.navIconActiveFg : g.navIconInactive,
+                  ),
                 ),
               ),
             ),

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/category.dart';
-import '../providers/account_provider.dart';
 import '../providers/category_provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
@@ -75,7 +74,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     if (widget.openCloudSignal > _handledCloudSignal) {
       _handledCloudSignal = widget.openCloudSignal;
-      setState(() => _expandedSection = 'cloud');
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _scrollToKey(_cloudSectionKey);
@@ -153,7 +151,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final entryProvider = context.read<EntryProvider>();
     final authService = context.watch<AuthService>();
     final currencyProvider = context.watch<CurrencyProvider>();
-    final account = context.watch<AccountProvider>();
     final updateProvider = context.watch<UpdateProvider>();
 
     return Scaffold(
@@ -193,135 +190,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           icon: Icons.lock_outline_rounded,
                           tooltip: 'Lock app now',
                           onTap: authService.lock,
-                        )
-                      else if (account.isSignedIn)
-                        GlassCircleButton(
-                          icon: Icons.logout_rounded,
-                          tooltip: 'Sign out',
-                          onTap: account.signOut,
                         ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.md),
 
-                  // ─── Profile Hero Card ───
-                  GlassContainer(
-                    borderRadius: AppRadius.lg,
-                    blur: 0,
-                    elevated: true,
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        _ProfileAvatar(
-                          photoUrl: account.photoUrl,
-                          name: account.isSignedIn
-                              ? account.displayName
-                              : 'H-AssetFlow',
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                account.isSignedIn
-                                    ? account.displayName
-                                    : 'H-AssetFlow',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                account.isSignedIn
-                                    ? (account.email.isNotEmpty
-                                        ? account.email
-                                        : 'Private Google Drive')
-                                    : 'Local device profile',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall,
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              Wrap(
-                                spacing: AppSpacing.sm,
-                                runSpacing: AppSpacing.xs,
-                                children: [
-                                  if (!account.isSignedIn)
-                                    GlassPillButton(
-                                      icon: Icons.login_rounded,
-                                      label: account.isAvailable
-                                          ? 'Google Sign-In'
-                                          : 'Data Backup',
-                                      onTap: () {
-                                        if (account.isAvailable) {
-                                          account.signIn();
-                                        } else {
-                                          _toggleSection('cloud');
-                                        }
-                                      },
-                                    )
-                                  else ...[
-                                    GlassPillButton(
-                                      icon: Icons.cloud_upload_outlined,
-                                      label: account.isSyncing
-                                          ? 'Syncing...'
-                                          : 'Backup',
-                                      onTap: account.backupNow,
-                                    ),
-                                    GlassPillButton(
-                                      icon: Icons.cloud_download_outlined,
-                                      label: 'Restore',
-                                      onTap: () => _toggleSection('cloud'),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                  // ─── Unified Account, Google Drive Sync & JSON Backup Card ───
+                  KeyedSubtree(
+                    key: _cloudSectionKey,
+                    child: const AccountCard(),
                   ),
                   const SizedBox(height: AppSpacing.md),
 
-                  // ─── Settings Accordion Card ───
+                  // ─── Preferences & Security Card ───
                   GlassContainer(
                     borderRadius: AppRadius.lg,
                     blur: 0,
                     elevated: true,
                     child: Column(
                       children: [
-                        // 1. Google Drive & Data Backup
-                        KeyedSubtree(
-                          key: _cloudSectionKey,
-                          child: _AccordionSection(
-                          icon: Icons.cloud_outlined,
-                          title: 'Google Drive & Data Backup',
-                          subtitle: account.isSignedIn
-                              ? 'Private Drive (${account.email.isNotEmpty ? account.email : 'Connected'})'
-                              : 'Private Google Drive sync & JSON Export/Import',
-                          expanded: _expandedSection == 'cloud',
-                          onToggle: () => _toggleSection('cloud'),
-                          child: const Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              AppSpacing.md,
-                              0,
-                              AppSpacing.md,
-                              AppSpacing.md,
-                            ),
-                            child: AccountCard(),
-                          ),
-                        ),
-                        ),
-                        const Divider(height: 1),
-
-                        // 2. Appearance
+                        // 1. Appearance (Dual Theme Style + Brightness)
                         _AccordionSection(
                           icon: Icons.palette_outlined,
                           title: 'Appearance',
-                          subtitle: _themeLabel(themeProvider.themeMode),
+                          subtitle:
+                              '${_styleLabel(themeProvider.themeStyle)} · ${_themeLabel(themeProvider.themeMode)}',
                           expanded: _expandedSection == 'appearance',
                           onToggle: () => _toggleSection('appearance'),
                           child: Padding(
@@ -331,37 +224,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               AppSpacing.md,
                               AppSpacing.md,
                             ),
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: SegmentedButton<ThemeMode>(
-                                segments: const [
-                                  ButtonSegment(
-                                    value: ThemeMode.system,
-                                    icon: Icon(Icons.brightness_auto_outlined),
-                                    label: Text('System'),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _ThemeStyleOptionTile(
+                                        title: 'Nordic Minimal',
+                                        swatches: const [
+                                          Color(0xFF0B2545),
+                                          Color(0xFF0E8A98),
+                                          Color(0xFFE9EEF6),
+                                        ],
+                                        selected: themeProvider.themeStyle ==
+                                            AppThemeStyle.nordicMinimal,
+                                        onTap: () => themeProvider.setThemeStyle(
+                                          AppThemeStyle.nordicMinimal,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: _ThemeStyleOptionTile(
+                                        title: 'Forest Glass',
+                                        swatches: const [
+                                          Color(0xFF14452F),
+                                          Color(0xFF8BF29C),
+                                          Color(0xFFEFF3EF),
+                                        ],
+                                        selected: themeProvider.themeStyle ==
+                                            AppThemeStyle.forestGlass,
+                                        onTap: () => themeProvider.setThemeStyle(
+                                          AppThemeStyle.forestGlass,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: SegmentedButton<ThemeMode>(
+                                    segments: const [
+                                      ButtonSegment(
+                                        value: ThemeMode.system,
+                                        icon: Icon(
+                                            Icons.brightness_auto_outlined),
+                                        label: Text('System'),
+                                      ),
+                                      ButtonSegment(
+                                        value: ThemeMode.light,
+                                        icon: Icon(Icons.light_mode_outlined),
+                                        label: Text('Light'),
+                                      ),
+                                      ButtonSegment(
+                                        value: ThemeMode.dark,
+                                        icon: Icon(Icons.dark_mode_outlined),
+                                        label: Text('Dark'),
+                                      ),
+                                    ],
+                                    selected: {themeProvider.themeMode},
+                                    onSelectionChanged: (selected) {
+                                      themeProvider
+                                          .setThemeMode(selected.first);
+                                    },
                                   ),
-                                  ButtonSegment(
-                                    value: ThemeMode.light,
-                                    icon: Icon(Icons.light_mode_outlined),
-                                    label: Text('Light'),
-                                  ),
-                                  ButtonSegment(
-                                    value: ThemeMode.dark,
-                                    icon: Icon(Icons.dark_mode_outlined),
-                                    label: Text('Dark'),
-                                  ),
-                                ],
-                                selected: {themeProvider.themeMode},
-                                onSelectionChanged: (selected) {
-                                  themeProvider.setThemeMode(selected.first);
-                                },
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
                         const Divider(height: 1),
 
-                        // 3. Currency
+                        // 2. Currency
                         _SettingsRow(
                           icon: Icons.currency_exchange_rounded,
                           title: 'Currency',
@@ -371,13 +307,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         const Divider(height: 1),
 
-                        // 4. Notifications & Reminders (with Custom Time + Test Notification)
+                        // 3. Notifications & Reminders
                         _AccordionSection(
                           icon: Icons.notifications_none_rounded,
                           title: 'Notifications & Reminders',
                           subtitle: _notificationsEnabled
-                              ? 'Enabled · Alerts at ${NotificationService().formattedReminderTime} (7d, 3d & due day)'
-                              : 'Permission needed or paused',
+                              ? 'Alerts at ${NotificationService().formattedReminderTime} (7d, 3d & due day)'
+                              : 'Notification permission paused',
                           expanded: _expandedSection == 'notifications',
                           onToggle: () => _toggleSection('notifications'),
                           child: Padding(
@@ -387,78 +323,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               AppSpacing.md,
                               AppSpacing.md,
                             ),
-                            child: GlassContainer(
-                              borderRadius: AppRadius.md,
-                              blur: 0,
-                              fillColor: g.surfaceSubtle,
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        _notificationsEnabled
-                                            ? Icons.notifications_active_rounded
-                                            : Icons.notifications_off_rounded,
-                                        color: _notificationsEnabled
-                                            ? g.success
-                                            : g.warning,
-                                        size: 20,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                InkWell(
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.sm),
+                                  onTap: () async {
+                                    final notifService = NotificationService();
+                                    final investmentProvider =
+                                        context.read<InvestmentProvider>();
+                                    final picked = await showTimePicker(
+                                      context: context,
+                                      initialTime: TimeOfDay(
+                                        hour: notifService.reminderHour,
+                                        minute: notifService.reminderMinute,
                                       ),
-                                      const SizedBox(width: AppSpacing.sm),
-                                      Expanded(
-                                        child: Text(
-                                          _notificationsEnabled
-                                              ? 'System notification permission is granted.'
-                                              : 'Tap Test Notification to request notification permission.',
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(color: g.textPrimary),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  GlassContainer(
-                                    borderRadius: AppRadius.sm,
-                                    blur: 0,
-                                    fillColor: g.glassFill,
-                                    onTap: () async {
-                                      final notifService =
-                                          NotificationService();
-                                      final investmentProvider =
-                                          context.read<InvestmentProvider>();
-                                      final picked = await showTimePicker(
-                                        context: context,
-                                        initialTime: TimeOfDay(
-                                          hour: notifService.reminderHour,
-                                          minute: notifService.reminderMinute,
-                                        ),
-                                      );
-                                      if (picked == null || !context.mounted) {
-                                        return;
-                                      }
-                                      await notifService.setReminderTime(
-                                        picked.hour,
-                                        picked.minute,
-                                        upcomingEntries:
-                                            entryProvider.allUpcoming,
-                                        investments:
-                                            investmentProvider.allInvestments,
-                                      );
-                                      final count = await notifService
-                                          .pendingNotificationCount();
-                                      if (mounted) setState(() {});
-                                      if (!context.mounted) return;
-                                      showAppToast(
-                                        context,
-                                        'Reminder time set to ${notifService.formattedReminderTime} ($count active reminder${count == 1 ? '' : 's'} scheduled).',
-                                        type: AppToastType.success,
-                                      );
-                                    },
+                                    );
+                                    if (picked == null || !context.mounted) {
+                                      return;
+                                    }
+                                    await notifService.setReminderTime(
+                                      picked.hour,
+                                      picked.minute,
+                                      upcomingEntries:
+                                          entryProvider.allUpcoming,
+                                      investments:
+                                          investmentProvider.allInvestments,
+                                    );
+                                    final count = await notifService
+                                        .pendingNotificationCount();
+                                    if (mounted) setState(() {});
+                                    if (!context.mounted) return;
+                                    showAppToast(
+                                      context,
+                                      'Reminder time set to ${notifService.formattedReminderTime} ($count active).',
+                                      type: AppToastType.success,
+                                    );
+                                  },
+                                  child: Padding(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: AppSpacing.md,
-                                      vertical: 12,
+                                      vertical: 8,
+                                      horizontal: 4,
                                     ),
                                     child: Row(
                                       children: [
@@ -479,7 +385,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                                     theme.textTheme.labelLarge,
                                               ),
                                               Text(
-                                                'Tap to customize entry & maturity alert time',
+                                                'Entry & maturity alerts',
                                                 style:
                                                     theme.textTheme.bodySmall,
                                               ),
@@ -510,27 +416,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(height: AppSpacing.md),
-                                  OutlinedButton.icon(
-                                    key: const Key('test_notification_button'),
-                                    onPressed: () async {
-                                      final msg = await NotificationService()
-                                          .showTestNotification();
-                                      await _checkNotificationPermission();
-                                      if (!context.mounted) return;
-                                      showAppToast(
-                                        context,
-                                        msg,
-                                        type: AppToastType.info,
-                                      );
-                                    },
-                                    icon: const Icon(
-                                        Icons.notifications_outlined,
-                                        size: 18),
-                                    label:
-                                        const Text('Send Test Notification'),
-                                  ),
-                                  const SizedBox(height: AppSpacing.sm),
+                                ),
+                                if (!_notificationsEnabled) ...[
+                                  const Divider(height: 12),
                                   OutlinedButton.icon(
                                     onPressed: () async {
                                       final investmentProvider =
@@ -546,28 +434,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                           .scheduleInvestmentValidityNotifications(
                                         investmentProvider.allInvestments,
                                       );
-                                      final count = await notifService
-                                          .pendingNotificationCount();
                                       await _checkNotificationPermission();
                                       if (!context.mounted) return;
                                       showAppToast(
                                         context,
-                                        '$count upcoming reminder${count == 1 ? '' : 's'} scheduled for ${notifService.formattedReminderTime}.',
-                                        type: AppToastType.success,
+                                        _notificationsEnabled
+                                            ? 'Notifications enabled.'
+                                            : 'Please enable notifications in system settings.',
+                                        type: _notificationsEnabled
+                                            ? AppToastType.success
+                                            : AppToastType.info,
                                       );
                                     },
-                                    icon: const Icon(Icons.refresh_rounded,
-                                        size: 18),
-                                    label: const Text('Reschedule Reminders'),
+                                    icon: const Icon(
+                                      Icons.notifications_active_outlined,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Enable Notifications'),
                                   ),
                                 ],
-                              ),
+                              ],
                             ),
                           ),
                         ),
                         const Divider(height: 1),
 
-                        // 5. Privacy & App Lock
+                        // 4. Privacy & App Lock (flat rows)
                         _AccordionSection(
                           icon: authService.authEnabled
                               ? Icons.lock_rounded
@@ -577,105 +469,103 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ? (authService.biometricEnabled
                                   ? 'PIN + Fingerprint Lock enabled'
                                   : 'PIN Lock enabled')
-                              : 'Protect financial records with PIN + Fingerprint',
+                              : 'Protect records with PIN + Fingerprint',
                           expanded: _expandedSection == 'privacy',
                           onToggle: () => _toggleSection('privacy'),
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.md,
+                              AppSpacing.sm,
                               0,
-                              AppSpacing.md,
-                              AppSpacing.md,
+                              AppSpacing.sm,
+                              AppSpacing.sm,
                             ),
-                            child: GlassContainer(
-                              borderRadius: AppRadius.md,
-                              blur: 0,
-                              fillColor: g.surfaceSubtle,
-                              child: Column(
-                                children: [
+                            child: Column(
+                              children: [
+                                ListTile(
+                                  dense: true,
+                                  leading: Icon(
+                                    authService.authEnabled
+                                        ? Icons.lock_rounded
+                                        : Icons.lock_open_rounded,
+                                    color: authService.authEnabled
+                                        ? g.primary
+                                        : g.textSecondary,
+                                  ),
+                                  title: Text(authService.authEnabled
+                                      ? 'App Lock Enabled'
+                                      : 'Set Up App Lock'),
+                                  subtitle: Text(authService.authEnabled
+                                      ? 'Change or disable PIN'
+                                      : 'Require PIN on launch'),
+                                  trailing:
+                                      const Icon(Icons.chevron_right_rounded),
+                                  onTap: () async {
+                                    if (authService.authEnabled) {
+                                      _showAuthOptions(context, authService);
+                                    } else {
+                                      await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              const PinSetupScreen(),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                ),
+                                if (authService.authEnabled) ...[
+                                  const Divider(height: 1),
                                   ListTile(
+                                    dense: true,
                                     leading: Icon(
-                                      authService.authEnabled
-                                          ? Icons.lock_rounded
-                                          : Icons.lock_open_rounded,
-                                      color: authService.authEnabled
-                                          ? g.primary
-                                          : g.textSecondary,
+                                      Icons.help_outline_rounded,
+                                      color: g.primary,
                                     ),
-                                    title: Text(authService.authEnabled
-                                        ? 'App Lock Enabled'
-                                        : 'Set Up App Lock'),
-                                    subtitle: Text(authService.authEnabled
-                                        ? 'Change or disable PIN'
-                                        : 'Require PIN on launch'),
-                                    trailing: const Icon(
-                                        Icons.chevron_right_rounded),
+                                    title: const Text('Recovery Question'),
+                                    subtitle: Text(
+                                      authService.hasRecoveryQuestion
+                                          ? 'Configured (offline reset ready)'
+                                          : 'Not set · Recommended',
+                                    ),
+                                    trailing:
+                                        const Icon(Icons.chevron_right_rounded),
                                     onTap: () async {
-                                      if (authService.authEnabled) {
-                                        _showAuthOptions(context, authService);
-                                      } else {
-                                        await Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) =>
-                                                const PinSetupScreen(),
-                                          ),
-                                        );
-                                      }
+                                      final ok = await showVerifyPinDialog(
+                                        context,
+                                        authService: authService,
+                                        title: 'Verify Current PIN',
+                                      );
+                                      if (!ok || !context.mounted) return;
+                                      await showRecoveryQuestionDialog(
+                                        context,
+                                        authService: authService,
+                                      );
                                     },
                                   ),
-                                  if (authService.authEnabled) ...[
-                                    const Divider(height: 1),
-                                    ListTile(
-                                      leading: Icon(
-                                        Icons.help_outline_rounded,
-                                        color: g.primary,
-                                      ),
-                                      title: const Text('Recovery Question'),
-                                      subtitle: Text(
-                                        authService.hasRecoveryQuestion
-                                            ? 'Configured (offline PIN reset ready)'
-                                            : 'Not set · Recommended for offline PIN recovery',
-                                      ),
-                                      trailing: const Icon(
-                                          Icons.chevron_right_rounded),
-                                      onTap: () async {
-                                        final ok = await showVerifyPinDialog(
-                                          context,
-                                          authService: authService,
-                                          title: 'Verify Current PIN',
-                                        );
-                                        if (!ok || !context.mounted) return;
-                                        await showRecoveryQuestionDialog(
-                                          context,
-                                          authService: authService,
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                  if (authService.authEnabled &&
-                                      authService.hasBiometrics) ...[
-                                    const Divider(height: 1),
-                                    SwitchListTile(
-                                      secondary: Icon(
-                                        Icons.fingerprint_rounded,
-                                        color: g.primary,
-                                      ),
-                                      title: const Text('Fingerprint'),
-                                      subtitle: const Text(
-                                          'Unlock with Fingerprint'),
-                                      value: authService.biometricEnabled,
-                                      onChanged: authService.setBiometricEnabled,
-                                    ),
-                                  ],
                                 ],
-                              ),
+                                if (authService.authEnabled &&
+                                    authService.hasBiometrics) ...[
+                                  const Divider(height: 1),
+                                  SwitchListTile(
+                                    dense: true,
+                                    secondary: Icon(
+                                      Icons.fingerprint_rounded,
+                                      color: g.primary,
+                                    ),
+                                    title: const Text('Fingerprint'),
+                                    subtitle:
+                                        const Text('Unlock with Fingerprint'),
+                                    value: authService.biometricEnabled,
+                                    onChanged: authService.setBiometricEnabled,
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ),
                         const Divider(height: 1),
 
-                        // 6. Categories
+                        // 5. Categories (flat rows)
                         _AccordionSection(
                           icon: Icons.category_outlined,
                           title: 'Categories',
@@ -693,61 +583,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                ...categoryProvider.categories.map((cat) {
-                                  final rawColor = Color(
-                                    int.parse(
-                                        cat.color.replaceFirst('#', '0xFF')),
-                                  );
-                                  final catColor = AppColors.adaptiveColor(
-                                      rawColor, isDark);
-
-                                  return Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: GlassContainer(
-                                      borderRadius: AppRadius.md,
-                                      blur: 0,
-                                      fillColor: g.surfaceSubtle,
-                                      child: ListTile(
-                                        leading: Container(
-                                          width: 38,
-                                          height: 38,
-                                          decoration: BoxDecoration(
-                                            color: catColor.withValues(
-                                                alpha: isDark ? 0.22 : 0.14),
-                                            borderRadius:
-                                                BorderRadius.circular(10),
+                                for (var i = 0;
+                                    i < categoryProvider.categories.length;
+                                    i++) ...[
+                                  () {
+                                    final cat = categoryProvider.categories[i];
+                                    final rawColor = Color(
+                                      int.parse(cat.color.replaceFirst('#', '0xFF')),
+                                    );
+                                    final catColor = AppColors.adaptiveColor(
+                                      rawColor,
+                                      isDark,
+                                    );
+                                    return ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                          color: catColor.withValues(
+                                            alpha: isDark ? 0.22 : 0.14,
                                           ),
-                                          child: Icon(
-                                            _getCategoryIcon(cat.icon),
-                                            color: catColor,
-                                            size: 20,
-                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(9),
                                         ),
-                                        title: Text(cat.name),
-                                        trailing: !cat.isDefault
-                                            ? IconButton(
-                                                icon: const Icon(
-                                                  Icons.delete_outline_rounded,
-                                                  color: AppColors.error,
-                                                  size: 20,
-                                                ),
-                                                onPressed: () =>
-                                                    _confirmDeleteCategory(
-                                                  context,
-                                                  categoryProvider,
-                                                  cat.id,
-                                                ),
-                                              )
-                                            : Icon(
-                                                Icons.lock_rounded,
-                                                size: 16,
-                                                color: g.textSecondary,
-                                              ),
+                                        child: Icon(
+                                          _getCategoryIcon(cat.icon),
+                                          color: catColor,
+                                          size: 18,
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                }),
-                                const SizedBox(height: 4),
+                                      title: Text(cat.name),
+                                      trailing: !cat.isDefault
+                                          ? IconButton(
+                                              icon: const Icon(
+                                                Icons.delete_outline_rounded,
+                                                color: AppColors.error,
+                                                size: 19,
+                                              ),
+                                              onPressed: () =>
+                                                  _confirmDeleteCategory(
+                                                context,
+                                                categoryProvider,
+                                                cat.id,
+                                              ),
+                                            )
+                                          : Icon(
+                                              Icons.lock_rounded,
+                                              size: 15,
+                                              color: g.textSecondary,
+                                            ),
+                                    );
+                                  }(),
+                                  if (i <
+                                      categoryProvider.categories.length - 1)
+                                    const Divider(height: 1),
+                                ],
+                                const SizedBox(height: 8),
                                 OutlinedButton.icon(
                                   onPressed: () => _showAddCategoryDialog(
                                       context, categoryProvider),
@@ -761,31 +654,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.lg),
+                  const SizedBox(height: AppSpacing.md),
 
-                  // ─── About ───
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.sm),
-                    child: Text(
-                      'About',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: g.textSecondary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+                  // ─── Compact About & Developer Card ───
                   GlassContainer(
                     borderRadius: AppRadius.lg,
                     blur: 0,
                     elevated: true,
                     child: Column(
                       children: [
-                        _AboutInfoRow(
-                          icon: Icons.info_outline_rounded,
-                          title: 'H-AssetFlow',
-                          subtitle: 'Version $_appVersion',
-                        ),
-                        const Divider(height: 1),
                         KeyedSubtree(
                           key: _checkUpdatesKey,
                           child: _SettingsRow(
@@ -793,116 +670,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             title: 'Check for Updates',
                             subtitle: updateProvider.availableUpdate != null
                                 ? 'New v${updateProvider.availableUpdate!.latestVersion} available · Tap to update now'
-                                : 'Verify latest release on GitHub',
-                            badgeText:
-                                updateProvider.hasUpdate ? 'New' : null,
+                                : 'Version $_appVersion · Tap to verify release',
+                            badgeText: updateProvider.hasUpdate ? 'New' : null,
                             onTap: _handleCheckForUpdates,
                           ),
                         ),
                         const Divider(height: 1),
-                        const _AboutInfoRow(
-                          icon: Icons.storage_outlined,
-                          title: 'Data Storage',
-                          subtitle:
-                              'On-device SQLite + private Google Drive (appDataFolder)',
-                        ),
-                        const Divider(height: 1),
-                        const _AboutInfoRow(
-                          icon: Icons.verified_user_outlined,
-                          title: 'Privacy',
-                          subtitle:
-                              'Backups stay in your own Google Drive; zero third-party server access',
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-
-                  // ─── Developer ───
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.sm),
-                    child: Text(
-                      'Developer',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: g.textSecondary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  GlassContainer(
-                    borderRadius: AppRadius.lg,
-                    blur: 0,
-                    elevated: true,
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(2),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: g.glassBorder),
-                              ),
-                              child: ClipOval(
-                                child: Image.asset(
-                                  'assets/images/Naimur_Hamim.jpg',
-                                  width: 56,
-                                  height: 56,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) =>
-                                      const AppLogoMark(size: 56),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(1.5),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: g.glassBorder),
+                                ),
+                                child: ClipOval(
+                                  child: Image.asset(
+                                    'assets/images/Naimur_Hamim.jpg',
+                                    width: 34,
+                                    height: 34,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        const AppLogoMark(size: 34),
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'MD Naimur Rashid',
-                                    style: theme.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.w700,
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'MD Naimur Rashid',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          theme.textTheme.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Creator',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: g.textSecondary,
+                                    Text(
+                                      'Creator',
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        color: g.textSecondary,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        const Divider(height: 1),
-                        _DeveloperLinkRow(
-                          icon: Icons.language_rounded,
-                          label: 'Website',
-                          value: 'naimurrashid.dev',
-                          onTap: () =>
-                              _openExternalUrl('https://naimurrashid.dev/'),
-                        ),
-                        const Divider(height: 1),
-                        _DeveloperLinkRow(
-                          icon: Icons.code_rounded,
-                          label: 'GitHub',
-                          value: 'github.com/naimurhamim',
-                          onTap: () =>
-                              _openExternalUrl('https://github.com/naimurhamim'),
-                        ),
-                        const Divider(height: 1),
-                        _DeveloperLinkRow(
-                          icon: Icons.work_outline_rounded,
-                          label: 'LinkedIn',
-                          value: 'md-naimur-rashid',
-                          onTap: () => _openExternalUrl(
-                            'https://www.linkedin.com/in/md-naimur-rashid/',
+                              IconButton(
+                                tooltip: 'Website',
+                                icon: Icon(Icons.language_rounded,
+                                    size: 19, color: g.primary),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => _openExternalUrl(
+                                    'https://naimurrashid.dev/'),
+                              ),
+                              IconButton(
+                                tooltip: 'GitHub',
+                                icon: Icon(Icons.code_rounded,
+                                    size: 19, color: g.primary),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => _openExternalUrl(
+                                    'https://github.com/naimurhamim'),
+                              ),
+                              IconButton(
+                                tooltip: 'LinkedIn',
+                                icon: Icon(Icons.work_outline_rounded,
+                                    size: 19, color: g.primary),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => _openExternalUrl(
+                                  'https://www.linkedin.com/in/md-naimur-rashid/',
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -917,14 +764,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  static String _styleLabel(AppThemeStyle style) {
+    switch (style) {
+      case AppThemeStyle.nordicMinimal:
+        return 'Nordic Minimal';
+      case AppThemeStyle.forestGlass:
+        return 'Forest Glass';
+    }
+  }
+
   static String _themeLabel(ThemeMode mode) {
     switch (mode) {
       case ThemeMode.light:
-        return 'Light Glass';
+        return 'Light';
       case ThemeMode.dark:
-        return 'Dark Glass';
+        return 'Dark';
       case ThemeMode.system:
-        return 'Follow System';
+        return 'System';
     }
   }
 
@@ -1244,28 +1100,81 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({required this.photoUrl, required this.name});
+class _ThemeStyleOptionTile extends StatelessWidget {
+  const _ThemeStyleOptionTile({
+    required this.title,
+    required this.swatches,
+    required this.selected,
+    required this.onTap,
+  });
 
-  final String? photoUrl;
-  final String name;
+  final String title;
+  final List<Color> swatches;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final hasPhoto = photoUrl != null && photoUrl!.isNotEmpty;
-    if (hasPhoto) {
-      return ClipRRect(
+    final g = context.glass;
+    final theme = Theme.of(context);
+
+    return Material(
+      color: selected ? g.primarySoft : g.surfaceSubtle,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        child: Image.network(
-          photoUrl!,
-          width: 68,
-          height: 68,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => const AppLogoMark(size: 68),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(
+              color: selected ? g.primary : g.border,
+              width: selected ? 1.6 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  for (final color in swatches)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: g.glassBorder,
+                            width: 0.8,
+                          ),
+                        ),
+                      ),
+                    ),
+                  const Spacer(),
+                  if (selected)
+                    Icon(Icons.check_circle_rounded,
+                        size: 16, color: g.primary),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: selected ? g.primary : g.textPrimary,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
-      );
-    }
-    return const AppLogoMark(size: 68);
+      ),
+    );
   }
 }
 
@@ -1296,18 +1205,18 @@ class _SettingsRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
-          vertical: AppSpacing.md,
+          vertical: 12,
         ),
         child: Row(
           children: [
             Container(
-              width: 38,
-              height: 38,
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: g.surfaceSubtle,
               ),
-              child: Icon(icon, size: 19, color: g.textPrimary),
+              child: Icon(icon, size: 18, color: g.textPrimary),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
@@ -1320,7 +1229,7 @@ class _SettingsRow extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1),
                   Text(
                     subtitle,
                     maxLines: 1,
@@ -1398,100 +1307,6 @@ class _AccordionSection extends StatelessWidget {
           sizeCurve: Curves.easeOutCubic,
         ),
       ],
-    );
-  }
-}
-
-class _AboutInfoRow extends StatelessWidget {
-  const _AboutInfoRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final g = context.glass;
-    final textTheme = Theme.of(context).textTheme;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.md,
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: AppIconSize.md, color: g.textPrimary),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: g.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DeveloperLinkRow extends StatelessWidget {
-  const _DeveloperLinkRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final g = context.glass;
-    final textTheme = Theme.of(context).textTheme;
-
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-        child: Row(
-          children: [
-            Icon(icon, size: 19, color: g.primary),
-            const SizedBox(width: AppSpacing.md),
-            Text(
-              label,
-              style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const Spacer(),
-            Text(
-              value,
-              style: textTheme.bodySmall?.copyWith(color: g.textSecondary),
-            ),
-            const SizedBox(width: 4),
-            Icon(Icons.open_in_new_rounded, size: 15, color: g.textSecondary),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -3,13 +3,10 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
-import '../providers/investment_provider.dart';
-import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/finance_charts.dart';
 import '../widgets/glass_surface.dart';
-import 'add_investment_screen.dart';
 
 class SummaryScreen extends StatefulWidget {
   const SummaryScreen({super.key});
@@ -34,10 +31,12 @@ class _SummaryScreenState extends State<SummaryScreen> {
       decimalDigits: 0,
     );
     final entryProvider = context.watch<EntryProvider>();
-    final investmentProvider = context.watch<InvestmentProvider>();
-    final walletProvider = context.watch<WalletProvider>();
 
     final monthlySummary = entryProvider.getEstimatedMonthlySummary(_selectedYear);
+    final nonEmptyMonths = monthlySummary
+        .where((m) =>
+            (m['received'] as double) > 0 || (m['upcoming'] as double) > 0)
+        .toList();
     final amountByType = entryProvider.getEstimatedAmountByType(_selectedYear);
     final totalByType =
         amountByType.values.fold<double>(0, (sum, v) => sum + v);
@@ -71,63 +70,52 @@ class _SummaryScreenState extends State<SummaryScreen> {
                 const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
             child: CustomScrollView(
               slivers: [
-                // ─── Top Header ───
+                // ─── Header + Inline Year Selector ───
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.lg,
                       AppSpacing.sm,
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                    ),
-                    child: Text(
-                      'Summary',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-
-                // ─── Year Selector ───
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.xs,
                       AppSpacing.lg,
                       AppSpacing.md,
                     ),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
+                        Expanded(
+                          child: Text(
+                            'Summary',
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                         GlassCircleButton(
                           icon: Icons.chevron_left_rounded,
                           tooltip: 'Previous year',
-                          size: 40,
+                          size: 36,
                           onTap: () => setState(() => _selectedYear--),
                         ),
-                        const SizedBox(width: AppSpacing.md),
+                        const SizedBox(width: 8),
                         GlassContainer(
                           borderRadius: AppRadius.pill,
                           blur: 0,
                           elevated: true,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 10,
+                            horizontal: 16,
+                            vertical: 7,
                           ),
                           child: Text(
                             '$_selectedYear',
-                            style: theme.textTheme.titleLarge?.copyWith(
+                            style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
-                        const SizedBox(width: AppSpacing.md),
+                        const SizedBox(width: 8),
                         GlassCircleButton(
                           icon: Icons.chevron_right_rounded,
                           tooltip: 'Next year',
-                          size: 40,
+                          size: 36,
                           onTap: () => setState(() => _selectedYear++),
                         ),
                       ],
@@ -176,81 +164,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
                   ),
                 ),
 
-                // ─── Assets Overview ───
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                      AppSpacing.lg,
-                      0,
-                    ),
-                    child: GlassContainer(
-                      borderRadius: AppRadius.lg,
-                      blur: 0,
-                      elevated: true,
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: g.primarySoft,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              Icons.account_balance_wallet_rounded,
-                              color: g.primary,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Assets Overview (All Time)',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  formatInvestmentAmount(
-                                    currency,
-                                    investmentProvider.totalInvested +
-                                        walletProvider.totalCashBalance,
-                                  ),
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  'Invested: ${formatInvestmentAmount(currency, investmentProvider.totalInvested)} · Cash: ${formatInvestmentAmount(currency, walletProvider.totalCashBalance)}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: g.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Text(
-                            '${investmentProvider.allInvestments.length + walletProvider.allWallets.length} items',
-                            style: theme.textTheme.labelMedium,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
                 // ─── Monthly Cashflow Chart ───
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 22, 20, 8),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
                     child: Text(
                       'Monthly Cashflow ($_selectedYear)',
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -270,7 +187,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       child: MonthlyBarChart(
                         points: chartPoints,
-                        formatAmount: (v) => formatInvestmentAmount(currency, v),
+                        formatAmount: (v) => formatInvestmentAmountCompact(
+                          currency,
+                          v,
+                        ),
                       ),
                     ),
                   ),
@@ -279,7 +199,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                 // ─── By Category ───
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 22, 20, 8),
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
                     child: Text(
                       'Income by Category',
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -325,57 +245,55 @@ class _SummaryScreenState extends State<SummaryScreen> {
                               centerValue: currency.compact(totalByType),
                               centerLabel: '$_selectedYear',
                             ),
-                            const SizedBox(height: AppSpacing.lg),
+                            const SizedBox(height: AppSpacing.md),
                             Divider(height: 1, color: g.border),
-                            const SizedBox(height: AppSpacing.sm),
+                            const SizedBox(height: AppSpacing.xs),
                             ...amountByType.entries.map((e) {
                               final percentage = totalByType > 0
                                   ? (e.value / totalByType * 100)
                                   : 0.0;
-                              final barColor =
-                                  _getCategoryColor(e.key, isDark);
+                              final dotColor = _getCategoryColor(e.key, isDark);
 
                               return Padding(
                                 padding:
-                                    const EdgeInsets.symmetric(vertical: 8),
-                                child: Column(
+                                    const EdgeInsets.symmetric(vertical: 6),
+                                child: Row(
                                   children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(
-                                          e.key,
-                                          style: theme.textTheme.titleSmall
-                                              ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        Text(
-                                          currencyFormat.format(e.value),
-                                          style: theme.textTheme.titleMedium
-                                              ?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(4),
-                                      child: LinearProgressIndicator(
-                                        value: percentage / 100,
-                                        minHeight: 7,
-                                        backgroundColor: g.surfaceSubtle,
-                                        color: barColor,
+                                    Container(
+                                      width: 9,
+                                      height: 9,
+                                      decoration: BoxDecoration(
+                                        color: dotColor,
+                                        shape: BoxShape.circle,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Align(
-                                      alignment: Alignment.centerRight,
+                                    const SizedBox(width: 8),
+                                    Expanded(
                                       child: Text(
-                                        '${percentage.toStringAsFixed(1)}%',
-                                        style: theme.textTheme.bodySmall,
+                                        e.key,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                          color: g.textPrimary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${percentage.toStringAsFixed(0)}%',
+                                      style:
+                                          theme.textTheme.labelMedium?.copyWith(
+                                        color: g.textSecondary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Text(
+                                      currencyFormat.format(e.value),
+                                      style:
+                                          theme.textTheme.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w800,
                                       ),
                                     ),
                                   ],
@@ -388,130 +306,49 @@ class _SummaryScreenState extends State<SummaryScreen> {
                     ),
                   ),
 
-                // ─── Monthly Breakdown ───
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 22, 20, 8),
-                    child: Text(
-                      'Monthly Breakdown',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                // ─── Monthly Breakdown (Single Card) ───
+                if (nonEmptyMonths.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                      child: Text(
+                        'Monthly Breakdown',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
-                ),
-
-                SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final month = monthlySummary[index];
-                      final monthName = DateFormat.MMMM().format(
-                        DateTime(_selectedYear, month['month'] as int),
-                      );
-                      final received = month['received'] as double;
-                      final upcoming = month['upcoming'] as double;
-
-                      if (received == 0 && upcoming == 0) {
-                        return const SizedBox.shrink();
-                      }
-
-                      return Padding(
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                      child: GlassContainer(
+                        borderRadius: AppRadius.lg,
+                        blur: 0,
+                        elevated: true,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
+                          horizontal: AppSpacing.md,
                           vertical: 4,
                         ),
-                        child: GlassContainer(
-                          borderRadius: AppRadius.md,
-                          blur: 0,
-                          elevated: true,
-                          padding: const EdgeInsets.all(14),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 46,
-                                height: 46,
-                                decoration: BoxDecoration(
-                                  color: g.primarySoft,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    DateFormat.MMM().format(
-                                      DateTime(
-                                        _selectedYear,
-                                        month['month'] as int,
-                                      ),
-                                    ),
-                                    style: TextStyle(
-                                      color: g.primary,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < nonEmptyMonths.length; i++) ...[
+                              _buildMonthRow(
+                                theme,
+                                g,
+                                currencyFormat,
+                                nonEmptyMonths[i],
                               ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      monthName,
-                                      style:
-                                          theme.textTheme.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      children: [
-                                        if (upcoming > 0) ...[
-                                          Icon(Icons.schedule_rounded,
-                                              size: 12, color: g.warning),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            currencyFormat.format(upcoming),
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                              color: g.warning,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                        if (upcoming > 0 && received > 0)
-                                          const SizedBox(width: 12),
-                                        if (received > 0) ...[
-                                          Icon(Icons.check_circle_rounded,
-                                              size: 12, color: g.success),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            currencyFormat.format(received),
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                              color: g.success,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                currencyFormat.format(upcoming + received),
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
+                              if (i < nonEmptyMonths.length - 1)
+                                Divider(height: 1, color: g.border),
                             ],
-                          ),
+                          ],
                         ),
-                      );
-                    },
-                    childCount: monthlySummary.length,
+                      ),
+                    ),
                   ),
-                ),
+                ],
 
                 SliverToBoxAdapter(
                   child: SizedBox(
@@ -528,6 +365,110 @@ class _SummaryScreenState extends State<SummaryScreen> {
     );
   }
 
+  Widget _buildMonthRow(
+    ThemeData theme,
+    GlassTokens g,
+    NumberFormat currencyFormat,
+    Map<String, dynamic> month,
+  ) {
+    final monthNum = month['month'] as int;
+    final monthDate = DateTime(_selectedYear, monthNum);
+    final received = month['received'] as double;
+    final upcoming = month['upcoming'] as double;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            decoration: BoxDecoration(
+              color: g.primarySoft,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: Center(
+              child: Text(
+                DateFormat.MMM().format(monthDate),
+                style: TextStyle(
+                  color: g.primary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  DateFormat.MMMM().format(monthDate),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Wrap(
+                  spacing: 10,
+                  children: [
+                    if (upcoming > 0)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.schedule_rounded,
+                              size: 12, color: g.warning),
+                          const SizedBox(width: 3),
+                          Text(
+                            currencyFormat.format(upcoming),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: g.warning,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    if (received > 0)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_circle_rounded,
+                              size: 12, color: g.success),
+                          const SizedBox(width: 3),
+                          Text(
+                            currencyFormat.format(received),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: g.success,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Text(
+            currencyFormat.format(upcoming + received),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String formatInvestmentAmountCompact(
+    CurrencyProvider currency,
+    double amount,
+  ) {
+    final isWhole = (amount - amount.roundToDouble()).abs() < 0.005;
+    return currency.format(amount, decimalDigits: isWhole ? 0 : 2);
+  }
+
   Widget _buildTotalCard(
     ThemeData theme,
     GlassTokens g,
@@ -542,20 +483,20 @@ class _SummaryScreenState extends State<SummaryScreen> {
       borderRadius: AppRadius.lg,
       blur: 0,
       elevated: true,
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: 30,
+                height: 30,
                 decoration: BoxDecoration(
                   color: adapted.withValues(alpha: isDark ? 0.22 : 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(icon, color: adapted, size: 18),
+                child: Icon(icon, color: adapted, size: 17),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -571,7 +512,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(

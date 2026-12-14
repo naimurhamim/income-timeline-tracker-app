@@ -4,8 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'database/database_helper.dart';
 import 'data/data_repository.dart';
-import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
+import 'theme/glass_tokens.dart';
 import 'providers/account_provider.dart';
 import 'providers/entry_provider.dart';
 import 'providers/category_provider.dart';
@@ -60,8 +60,14 @@ class MoneyTrackerApp extends StatelessWidget {
           return MaterialApp(
             title: 'H-AssetFlow',
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.lightTheme,
-            darkTheme: AppTheme.darkTheme,
+            theme: AppTheme.themeFor(
+              style: themeProvider.themeStyle,
+              isDark: false,
+            ),
+            darkTheme: AppTheme.themeFor(
+              style: themeProvider.themeStyle,
+              isDark: true,
+            ),
             themeMode: themeProvider.themeMode,
             builder: (context, child) {
               final dark = Theme.of(context).brightness == Brightness.dark;
@@ -265,7 +271,7 @@ class _AppInitializerState extends State<AppInitializer>
 
   Widget _buildSplashScreen() {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final g = context.glass;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -299,7 +305,7 @@ class _AppInitializerState extends State<AppInitializer>
                   height: 26,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.8,
-                    color: isDark ? AppColors.accentLime : AppColors.primaryTeal,
+                    color: g.primary,
                   ),
                 ),
               ],

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../models/entry.dart';
 import '../providers/account_provider.dart';
@@ -9,17 +10,12 @@ import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../providers/investment_provider.dart';
 import '../providers/notification_provider.dart';
-import '../providers/theme_provider.dart';
 import '../providers/update_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
-import '../widgets/entry_list_tile.dart';
-import '../widgets/finance_charts.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/mark_received_dialog.dart';
-import '../widgets/upcoming_hero_card.dart';
-import 'add_entry_screen.dart';
 import 'add_investment_screen.dart';
 import 'entry_detail_screen.dart';
 
@@ -44,8 +40,6 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  String? _upcomingTypeFilter;
-
   String _greetingText() {
     final hour = DateTime.now().hour;
     if (hour < 12) return 'Good morning!';
@@ -63,7 +57,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final entryProvider = context.watch<EntryProvider>();
     final investmentProvider = context.watch<InvestmentProvider>();
     final walletProvider = context.watch<WalletProvider>();
-    final themeProvider = context.watch<ThemeProvider>();
     final notifProvider = context.watch<NotificationProvider>();
     final accountProvider = context.watch<AccountProvider>();
     final updateProvider = context.watch<UpdateProvider>();
@@ -75,22 +68,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         : 'H-AssetFlow';
 
     final upcomingAll = entryProvider.allUpcoming;
-    final upcomingTypes = <String>{
-      for (final e in upcomingAll)
-        if (e.type.trim().isNotEmpty) e.type.trim(),
-    }.toList();
-
-    final effectiveFilter =
-        _upcomingTypeFilter != null && upcomingTypes.contains(_upcomingTypeFilter)
-            ? _upcomingTypeFilter
-            : null;
-
-    final filteredUpcomingList = effectiveFilter == null
-        ? (upcomingAll.length > 1 ? upcomingAll.sublist(1) : <EntryModel>[])
-        : upcomingAll
-            .where((e) => e.type.trim() == effectiveFilter)
-            .toList();
-
     final monthRemaining = entryProvider.thisMonthRemaining;
     final monthReceived = entryProvider.thisMonthReceived;
     final monthTotal = monthRemaining + monthReceived;
@@ -121,7 +98,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
-                  // ─── Top Greeting Bar ───
+                  // ─── Clean Greeting Header (Bell only) ───
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(
@@ -159,19 +136,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ],
                             ),
                           ),
-                          GlassCircleButton(
-                            icon: isDark
-                                ? Icons.light_mode_outlined
-                                : Icons.dark_mode_outlined,
-                            tooltip: isDark
-                                ? 'Switch to Light theme'
-                                : 'Switch to Dark theme',
-                            size: 40,
-                            onTap: () => themeProvider.toggleTheme(
-                              currentBrightness: theme.brightness,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
                           _NotificationBell(
                             notifProvider: notifProvider,
                             updateProvider: updateProvider,
@@ -180,20 +144,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             onOpenUpdate: widget.onOpenUpdate,
                             onOpenCloudBackup: widget.onOpenCloudBackup,
                           ),
-                          const SizedBox(width: AppSpacing.xs),
-                          _UserAvatarButton(
-                            photoUrl: accountProvider.photoUrl,
-                            name: accountProvider.isSignedIn
-                                ? accountProvider.displayName
-                                : null,
-                            onTap: () => widget.onNavigateToSettings?.call(),
-                          ),
                         ],
                       ),
                     ),
                   ),
 
-                  // ─── Luminous Hero Assets + Month Summary Card ───
+                  // ─── Unified Assets + Monthly Cashflow Hero Card ───
                   SliverToBoxAdapter(
                     child: Padding(
                       padding:
@@ -218,6 +174,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           currency,
                           monthReceived,
                         ),
+                        monthProgress: monthProgress,
+                        monthTotal: monthTotal,
+                        pastOverdueCount: pastOverdueCount,
+                        pastOverdueLabel: pastOverdueCount > 0
+                            ? 'Past overdue: ${formatInvestmentAmount(currency, pastOverdueTotal)} ($pastOverdueCount)'
+                            : null,
                         onInvestTap: widget.onNavigateToInvest,
                         onUpcomingTap: () =>
                             widget.onNavigateToEntries?.call(0),
@@ -225,16 +187,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             widget.onNavigateToEntries?.call(1),
                       )
                           .animate()
-                          .fade(duration: 420.ms)
+                          .fade(duration: 380.ms)
                           .slideY(
-                            begin: 0.06,
+                            begin: 0.05,
                             end: 0,
                             curve: Curves.easeOutQuad,
                           ),
                     ),
                   ),
 
-                  // ─── Monthly Collection Gauge Card ───
+                  // ─── Compact Upcoming Overview Card ───
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(
@@ -243,262 +205,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         AppSpacing.lg,
                         AppSpacing.sm,
                       ),
-                      child: GlassContainer(
-                        borderRadius: AppRadius.xl,
-                        blur: 0,
-                        elevated: true,
-                        onTap: () => widget.onNavigateToEntries?.call(0),
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                CircularFinanceRing(
-                                  progress: monthProgress,
-                                  centerValue:
-                                      '${(monthProgress * 100).round()}%',
-                                  centerLabel: 'Collected',
-                                  size: 92,
-                                  strokeWidth: 9,
-                                ),
-                                const SizedBox(width: AppSpacing.lg),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Monthly Cashflow',
-                                        style: theme.textTheme.titleMedium
-                                            ?.copyWith(
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        monthTotal > 0
-                                            ? '${formatInvestmentAmount(currency, monthReceived)} collected of ${formatInvestmentAmount(currency, monthTotal)} expected this month'
-                                            : 'No payouts scheduled for this month yet.',
-                                        style:
-                                            theme.textTheme.bodySmall?.copyWith(
-                                          color: g.textSecondary,
-                                          height: 1.35,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: g.textSecondary,
-                                ),
-                              ],
-                            ),
-                            if (pastOverdueCount > 0) ...[
-                              const SizedBox(height: AppSpacing.md),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 9,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: g.danger.withValues(
-                                    alpha: isDark ? 0.14 : 0.08,
-                                  ),
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadius.md),
-                                  border: Border.all(
-                                    color: g.danger.withValues(alpha: 0.3),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.history_rounded,
-                                      size: 16,
-                                      color: g.danger,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        'Overdue from past months: ${formatInvestmentAmount(currency, pastOverdueTotal)} · $pastOverdueCount ${pastOverdueCount == 1 ? 'entry' : 'entries'}',
-                                        style:
-                                            theme.textTheme.bodySmall?.copyWith(
-                                          color: g.danger,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
+                      child: _UpcomingOverviewCard(
+                        upcomingAll: upcomingAll,
+                        currency: currency,
+                        entryProvider: entryProvider,
+                        onTapEntry: (entry) => showEntryDetailDialog(
+                          context,
+                          entryId: entry.id,
                         ),
-                      ),
+                        onSeeAll: () => widget.onNavigateToEntries?.call(0),
+                      )
+                          .animate()
+                          .fade(duration: 420.ms)
+                          .slideY(
+                            begin: 0.05,
+                            end: 0,
+                            curve: Curves.easeOutQuad,
+                          ),
                     ),
                   ),
-
-                  // ─── Next Upcoming Hero & Filtered List ───
-                  if (upcomingAll.isNotEmpty) ...[
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.xs),
-                        child: UpcomingHeroCard(
-                          entry: upcomingAll.first,
-                          onTap: () => _openDetail(upcomingAll.first),
-                          onMarkReceived: () => showMarkReceivedDialog(
-                            context,
-                            provider: entryProvider,
-                            entry: upcomingAll.first,
-                          ),
-                        )
-                            .animate()
-                            .fade(duration: 450.ms)
-                            .scale(
-                              begin: const Offset(0.97, 0.97),
-                              end: const Offset(1, 1),
-                              curve: Curves.easeOutBack,
-                            ),
-                      ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          20,
-                          20,
-                          AppSpacing.lg,
-                          10,
-                        ),
-                        child: Row(
-                          children: [
-                            Text(
-                              'Upcoming',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '(${upcomingAll.length})',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                            const Spacer(),
-                            InkWell(
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.pill),
-                              onTap: () => widget.onNavigateToEntries?.call(0),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      'See all',
-                                      style:
-                                          theme.textTheme.labelLarge?.copyWith(
-                                        color: g.primary,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 3),
-                                    Icon(
-                                      Icons.arrow_forward_rounded,
-                                      size: 15,
-                                      color: g.primary,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (upcomingTypes.length > 1)
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: 44,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.lg,
-                            ),
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: GlassPillButton(
-                                  label: 'All',
-                                  selected: effectiveFilter == null,
-                                  onTap: () => setState(
-                                      () => _upcomingTypeFilter = null),
-                                ),
-                              ),
-                              ...upcomingTypes.map((type) {
-                                final isSelected = effectiveFilter == type;
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: GlassPillButton(
-                                    label: type,
-                                    selected: isSelected,
-                                    onTap: () => setState(() {
-                                      _upcomingTypeFilter =
-                                          isSelected ? null : type;
-                                    }),
-                                  ),
-                                );
-                              }),
-                            ],
-                          ),
-                        ),
-                      ),
-                    if (upcomingTypes.length > 1)
-                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
-                    if (filteredUpcomingList.isNotEmpty)
-                      SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final entry = filteredUpcomingList[index];
-                            return EntryListTile(
-                              entry: entry,
-                              onTap: () => _openDetail(entry),
-                              onMarkReceived: () => showMarkReceivedDialog(
-                                context,
-                                provider: entryProvider,
-                                entry: entry,
-                              ),
-                            )
-                                .animate()
-                                .fade(
-                                  delay: (index.clamp(0, 8) * 40).ms,
-                                  duration: 320.ms,
-                                )
-                                .slideY(
-                                  begin: 0.12,
-                                  end: 0,
-                                  curve: Curves.easeOutQuad,
-                                );
-                          },
-                          childCount: filteredUpcomingList.length,
-                        ),
-                      ),
-                  ] else
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        child: _buildEmptyState(context, theme),
-                      ),
-                    ),
 
                   SliverToBoxAdapter(
                     child: SizedBox(
                       height: wide
                           ? AppSpacing.xl
-                          : AppLayout.navBottomClearance(context, extra: 28),
+                          : AppLayout.navBottomClearance(context, extra: 20),
                     ),
                   ),
                 ],
@@ -506,65 +237,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(BuildContext context, ThemeData theme) {
-    final g = context.glass;
-    return GlassContainer(
-      borderRadius: AppRadius.lg,
-      blur: 0,
-      elevated: true,
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      child: Column(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: g.primarySoft,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.event_available_rounded,
-              size: 32,
-              color: g.primary,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'No upcoming entries yet',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Tap + to schedule your upcoming FD maturity, savings payout, or income.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall,
-          ),
-          const SizedBox(height: 16),
-          GlassPillButton(
-            icon: Icons.add_rounded,
-            label: 'Add Entry',
-            selected: true,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const AddEntryScreen()),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _openDetail(EntryModel entry) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => EntryDetailScreen(entryId: entry.id),
       ),
     );
   }
@@ -578,6 +250,10 @@ class _DashboardHeroCard extends StatelessWidget {
     required this.assetCount,
     required this.thisMonthRemainingLabel,
     required this.thisMonthReceivedLabel,
+    required this.monthProgress,
+    required this.monthTotal,
+    required this.pastOverdueCount,
+    this.pastOverdueLabel,
     this.onInvestTap,
     this.onUpcomingTap,
     this.onReceivedTap,
@@ -589,41 +265,44 @@ class _DashboardHeroCard extends StatelessWidget {
   final int assetCount;
   final String thisMonthRemainingLabel;
   final String thisMonthReceivedLabel;
+  final double monthProgress;
+  final double monthTotal;
+  final int pastOverdueCount;
+  final String? pastOverdueLabel;
   final VoidCallback? onInvestTap;
   final VoidCallback? onUpcomingTap;
   final VoidCallback? onReceivedTap;
 
   @override
   Widget build(BuildContext context) {
-    final heroFg = isDark ? const Color(0xFF06160C) : Colors.white;
-    final subLabelFg =
-        isDark ? const Color(0xCC06160C) : Colors.white.withValues(alpha: 0.8);
-    final pillBg = isDark
-        ? const Color(0xFF06160C).withValues(alpha: 0.12)
-        : Colors.white.withValues(alpha: 0.16);
+    final g = context.glass;
+    final pct = (monthProgress * 100).round();
 
     return Container(
       decoration: BoxDecoration(
-        gradient: isDark
-            ? AppColors.darkMintHeroGradient
-            : AppColors.lightForestHeroGradient,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            g.heroGradientStart,
+            g.heroGradientMid,
+            g.heroGradientEnd,
+          ],
+        ),
         borderRadius: BorderRadius.circular(AppRadius.xl),
         border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.45)
-              : Colors.white.withValues(alpha: 0.2),
-          width: 1.2,
+          color: g.heroInnerBorder,
+          width: 1.1,
         ),
         boxShadow: [
           BoxShadow(
-            color: (isDark ? AppColors.accentMintLight : AppColors.deepForest)
-                .withValues(alpha: isDark ? 0.24 : 0.28),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+            color: g.heroGradientStart.withValues(alpha: isDark ? 0.28 : 0.24),
+            blurRadius: g.isMinimal ? 18 : 22,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -643,7 +322,7 @@ class _DashboardHeroCard extends StatelessWidget {
                           'Total Assets',
                           style:
                               Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    color: subLabelFg,
+                                    color: g.heroSubFg,
                                     fontWeight: FontWeight.w700,
                                   ),
                         ),
@@ -654,7 +333,7 @@ class _DashboardHeroCard extends StatelessWidget {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: pillBg,
+                            color: g.heroPillBg,
                             borderRadius: BorderRadius.circular(AppRadius.pill),
                           ),
                           child: Row(
@@ -666,7 +345,7 @@ class _DashboardHeroCard extends StatelessWidget {
                                     .textTheme
                                     .labelSmall
                                     ?.copyWith(
-                                      color: heroFg,
+                                      color: g.heroFg,
                                       fontWeight: FontWeight.w800,
                                     ),
                               ),
@@ -674,14 +353,14 @@ class _DashboardHeroCard extends StatelessWidget {
                               Icon(
                                 Icons.chevron_right_rounded,
                                 size: 14,
-                                color: heroFg,
+                                color: g.heroFg,
                               ),
                             ],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -691,20 +370,20 @@ class _DashboardHeroCard extends StatelessWidget {
                             .textTheme
                             .displayLarge
                             ?.copyWith(
-                              color: heroFg,
+                              color: g.heroFg,
                               fontWeight: FontWeight.w900,
                               letterSpacing: -1.1,
                             ),
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
                         splitBreakdownLabel,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: subLabelFg,
+                              color: g.heroSubFg,
                               fontWeight: FontWeight.w700,
                             ),
                       ),
@@ -714,14 +393,12 @@ class _DashboardHeroCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
                 child: _HeroInnerMetricCard(
-                  isDarkHero: isDark,
                   icon: Icons.south_west_rounded,
-                  iconBgColor: AppColors.accentMintLight,
                   label: 'This Month',
                   value: thisMonthRemainingLabel,
                   onTap: onUpcomingTap,
@@ -730,9 +407,7 @@ class _DashboardHeroCard extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: _HeroInnerMetricCard(
-                  isDarkHero: isDark,
                   icon: Icons.check_rounded,
-                  iconBgColor: const Color(0xFF6EF094),
                   label: 'Received',
                   value: thisMonthReceivedLabel,
                   onTap: onReceivedTap,
@@ -740,6 +415,95 @@ class _DashboardHeroCard extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+
+          // Merged slim monthly cashflow progress bar + % pill badge
+          Row(
+            children: [
+              Text(
+                monthTotal > 0
+                    ? 'Collected this month'
+                    : 'No payouts this month',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: g.heroSubFg,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: g.heroAccent,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  '$pct%',
+                  style: const TextStyle(
+                    color: Color(0xFF051824),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: LinearProgressIndicator(
+              value: monthProgress,
+              minHeight: 6,
+              backgroundColor: g.heroPillBg,
+              color: g.heroAccent,
+            ),
+          ),
+          if (pastOverdueCount > 0 && pastOverdueLabel != null) ...[
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: onUpcomingTap,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: g.danger.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: g.danger.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      size: 14,
+                      color: Color(0xFFFFD2D2),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        pastOverdueLabel!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFFFECEC),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 15,
+                      color: Color(0xFFFFECEC),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -748,52 +512,45 @@ class _DashboardHeroCard extends StatelessWidget {
 
 class _HeroInnerMetricCard extends StatelessWidget {
   const _HeroInnerMetricCard({
-    required this.isDarkHero,
     required this.icon,
-    required this.iconBgColor,
     required this.label,
     required this.value,
     this.onTap,
   });
 
-  final bool isDarkHero;
   final IconData icon;
-  final Color iconBgColor;
   final String label;
   final String value;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final bgColor =
-        isDarkHero ? AppColors.obsidianCardDark : const Color(0xFF0E3422);
+    final g = context.glass;
 
     return Material(
-      color: bgColor,
+      color: g.heroInnerBg,
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.12),
-            ),
+            border: Border.all(color: g.heroInnerBorder),
           ),
           child: Row(
             children: [
               Container(
-                width: 28,
-                height: 28,
+                width: 26,
+                height: 26,
                 decoration: BoxDecoration(
-                  color: iconBgColor.withValues(alpha: 0.2),
+                  color: g.heroAccent.withValues(alpha: 0.2),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, size: 15, color: iconBgColor),
+                child: Icon(icon, size: 14, color: g.heroAccent),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -803,7 +560,7 @@ class _HeroInnerMetricCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.7),
+                            color: Colors.white.withValues(alpha: 0.72),
                             fontSize: 10.5,
                           ),
                     ),
@@ -830,56 +587,336 @@ class _HeroInnerMetricCard extends StatelessWidget {
   }
 }
 
-class _UserAvatarButton extends StatelessWidget {
-  const _UserAvatarButton({
-    required this.photoUrl,
-    required this.name,
-    required this.onTap,
+class _UpcomingOverviewCard extends StatelessWidget {
+  const _UpcomingOverviewCard({
+    required this.upcomingAll,
+    required this.currency,
+    required this.entryProvider,
+    required this.onTapEntry,
+    required this.onSeeAll,
   });
 
-  final String? photoUrl;
-  final String? name;
-  final VoidCallback onTap;
+  final List<EntryModel> upcomingAll;
+  final CurrencyProvider currency;
+  final EntryProvider entryProvider;
+  final ValueChanged<EntryModel> onTapEntry;
+  final VoidCallback onSeeAll;
 
   @override
   Widget build(BuildContext context) {
     final g = context.glass;
-    final hasPhoto = photoUrl != null && photoUrl!.isNotEmpty;
-    final initial = (name != null && name!.trim().isNotEmpty)
-        ? name!.trim().substring(0, 1).toUpperCase()
-        : null;
+    final theme = Theme.of(context);
+    final currencyFormat = NumberFormat.currency(
+      locale: currency.locale,
+      symbol: currency.symbol,
+      decimalDigits: 0,
+    );
 
-    return Semantics(
-      label: 'Open Settings',
-      button: true,
-      child: GlassContainer(
-        borderRadius: AppRadius.pill,
+    if (upcomingAll.isEmpty) {
+      return GlassContainer(
+        borderRadius: AppRadius.xl,
         blur: 0,
         elevated: true,
-        onTap: onTap,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: hasPhoto
-              ? ClipOval(
-                  child: Image.network(
-                    photoUrl!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const AppLogoMark(size: 44),
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: g.primarySoft,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Icon(
+                Icons.event_available_rounded,
+                color: g.primary,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'No upcoming entries',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                )
-              : (initial != null
-                  ? Center(
-                      child: Text(
-                        initial,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: g.textPrimary,
-                            ),
-                      ),
-                    )
-                  : const AppLogoMark(size: 44)),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Schedule income payouts from Entries.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: onSeeAll,
+              child: const Text('Open Entries →'),
+            ),
+          ],
         ),
+      );
+    }
+
+    final next = upcomingAll.first;
+    final previewRest = upcomingAll.skip(1).take(3).toList();
+    final Color statusColor;
+    final String statusLabel;
+    if (next.isDueToday) {
+      statusColor = g.warning;
+      statusLabel = 'Due Today';
+    } else if (next.isOverdue) {
+      statusColor = g.danger;
+      statusLabel = 'Overdue';
+    } else {
+      statusColor = g.primary;
+      statusLabel = '${next.daysRemaining}d left';
+    }
+
+    return GlassContainer(
+      borderRadius: AppRadius.xl,
+      blur: 0,
+      elevated: true,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Top row: NEXT UPCOMING + status chip + Receive button
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: g.accent,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  'NEXT UPCOMING',
+                  style: TextStyle(
+                    color: g.onAccent,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  statusLabel,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              FilledButton.tonalIcon(
+                onPressed: () => showMarkReceivedDialog(
+                  context,
+                  provider: entryProvider,
+                  entry: next,
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: g.primarySoft,
+                  foregroundColor: g.primary,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  minimumSize: const Size(0, 30),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(Icons.check_rounded, size: 15),
+                label: const Text(
+                  'Receive',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // Primary upcoming entry (tapping opens Entry Detail Dialog)
+          InkWell(
+            onTap: () => onTapEntry(next),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  decoration: BoxDecoration(
+                    color: g.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(color: g.border),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        DateFormat('dd').format(next.expectedDate),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          color: g.textPrimary,
+                          height: 1.05,
+                        ),
+                      ),
+                      Text(
+                        DateFormat('MMM').format(next.expectedDate).toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: g.primary,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        next.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Text(
+                            '${next.type} · ${DateFormat('dd MMM yy').format(next.expectedDate)}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          if (next.isRecurring) ...[
+                            const SizedBox(width: 5),
+                            Icon(
+                              Icons.repeat_rounded,
+                              size: 13,
+                              color: g.primary,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  currencyFormat.format(next.amount),
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w900,
+                    color: g.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Compact preview rows for next up to 3 entries
+          if (previewRest.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, color: g.border),
+            const SizedBox(height: 8),
+            for (final item in previewRest)
+              InkWell(
+                onTap: () => onTapEntry(item),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 52,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: g.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          DateFormat('dd MMM').format(item.expectedDate),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: g.textSecondary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: g.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        currencyFormat.format(item.amount),
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: g.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+
+          const SizedBox(height: 8),
+          Divider(height: 1, color: g.border),
+          InkWell(
+            onTap: onSeeAll,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 2),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'View all ${upcomingAll.length} upcoming',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: g.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 16,
+                    color: g.primary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1043,6 +1080,248 @@ class _NotificationPopup extends StatelessWidget {
     final hasAnyItem =
         notifProvider.items.isNotEmpty || updateInfo != null || showDrivePrompt;
 
+    final cardContent = Container(
+      constraints: const BoxConstraints(maxHeight: 420),
+      decoration: BoxDecoration(
+        color: g.glassFillElevated,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: g.glassBorder),
+        boxShadow: [
+          BoxShadow(
+            color: g.glassShadow,
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.notifications_rounded,
+                  size: 18,
+                  color: g.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Notifications',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: g.textPrimary,
+                  ),
+                ),
+                const Spacer(),
+                if (totalBadge > 0)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: g.primarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '$totalBadge new',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: g.primary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: g.border),
+          if (updateInfo != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+              child: InkWell(
+                onTap: () {
+                  onDismiss();
+                  onOpenUpdate?.call();
+                },
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: g.primarySoft,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: g.primary.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.system_update_rounded,
+                        size: 22,
+                        color: g.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Update Available · v${updateInfo.latestVersion}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: g.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Tap to open Settings -> Check for Updates',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: g.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: g.primary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (showDrivePrompt)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+              child: InkWell(
+                onTap: () {
+                  accountProvider.dismissSignInReminder();
+                  onDismiss();
+                  onOpenCloudBackup?.call();
+                },
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: g.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: g.glassBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.cloud_outlined,
+                        size: 22,
+                        color: g.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Google Drive Backup Off',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: g.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Sign in anytime to auto-backup privately',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: g.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: g.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (!hasAnyItem)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.notifications_off_rounded,
+                    size: 36,
+                    color: g.textSecondary.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'All clear! No upcoming reminders.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: g.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (notifProvider.items.isNotEmpty)
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                itemCount: notifProvider.items.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 6),
+                itemBuilder: (_, i) {
+                  final item = notifProvider.items[i];
+                  final isRead = notifProvider.isRead(item);
+                  return _NotificationTile(
+                    item: item,
+                    isRead: isRead,
+                    isDark: isDark,
+                  );
+                },
+              ),
+            ),
+          if (notifProvider.unseenCount > 0) ...[
+            Divider(height: 1, color: g.border),
+            InkWell(
+              onTap: () {
+                notifProvider.markAllRead();
+                onDismiss();
+              },
+              borderRadius: const BorderRadius.only(
+                bottomLeft: Radius.circular(22),
+                bottomRight: Radius.circular(22),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Center(
+                  child: Text(
+                    'Mark all as read',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: g.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
     return Stack(
       children: [
         GestureDetector(
@@ -1058,253 +1337,12 @@ class _NotificationPopup extends StatelessWidget {
             color: Colors.transparent,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(22),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                child: Container(
-                  constraints: const BoxConstraints(maxHeight: 420),
-                  decoration: BoxDecoration(
-                    color: g.glassFillElevated,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: g.glassBorder),
-                    boxShadow: [
-                      BoxShadow(
-                        color: g.glassShadow,
-                        blurRadius: 24,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.notifications_rounded,
-                              size: 18,
-                              color: g.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Notifications',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: g.textPrimary,
-                              ),
-                            ),
-                            const Spacer(),
-                            if (totalBadge > 0)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: g.primarySoft,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  '$totalBadge new',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: g.primary,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      Divider(height: 1, color: g.border),
-                      if (updateInfo != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-                          child: InkWell(
-                            onTap: () {
-                              onDismiss();
-                              onOpenUpdate?.call();
-                            },
-                            borderRadius: BorderRadius.circular(14),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: g.primarySoft,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: g.primary.withValues(alpha: 0.45),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.system_update_rounded,
-                                    size: 22,
-                                    color: g.primary,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Update Available · v${updateInfo.latestVersion}',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w700,
-                                            color: g.textPrimary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          'Tap to open Settings -> Check for Updates',
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            color: g.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    color: g.primary,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (showDrivePrompt)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-                          child: InkWell(
-                            onTap: () {
-                              accountProvider.dismissSignInReminder();
-                              onDismiss();
-                              onOpenCloudBackup?.call();
-                            },
-                            borderRadius: BorderRadius.circular(14),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: g.surfaceSubtle,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: g.glassBorder),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.cloud_outlined,
-                                    size: 22,
-                                    color: g.primary,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Google Drive Backup Off',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w700,
-                                            color: g.textPrimary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          'Sign in anytime to auto-backup privately',
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            color: g.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    color: g.textSecondary,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (!hasAnyItem)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 32),
-                          child: Column(
-                            children: [
-                              Icon(
-                                Icons.notifications_off_rounded,
-                                size: 36,
-                                color: g.textSecondary.withValues(alpha: 0.5),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'All clear! No upcoming reminders.',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: g.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      else if (notifProvider.items.isNotEmpty)
-                        Flexible(
-                          child: ListView.separated(
-                            shrinkWrap: true,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
-                            itemCount: notifProvider.items.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 6),
-                            itemBuilder: (_, i) {
-                              final item = notifProvider.items[i];
-                              final isRead = notifProvider.isRead(item);
-                              return _NotificationTile(
-                                item: item,
-                                isRead: isRead,
-                                isDark: isDark,
-                              );
-                            },
-                          ),
-                        ),
-                      if (notifProvider.unseenCount > 0) ...[
-                        Divider(height: 1, color: g.border),
-                        InkWell(
-                          onTap: () {
-                            notifProvider.markAllRead();
-                            onDismiss();
-                          },
-                          borderRadius: const BorderRadius.only(
-                            bottomLeft: Radius.circular(22),
-                            bottomRight: Radius.circular(22),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Center(
-                              child: Text(
-                                'Mark all as read',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: g.primary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
+              child: g.isMinimal
+                  ? cardContent
+                  : BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                      child: cardContent,
+                    ),
             ),
           ),
         ),

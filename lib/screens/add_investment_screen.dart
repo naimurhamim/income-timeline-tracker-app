@@ -639,15 +639,14 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                             _buildAmountHeroCard(
                               theme,
                               g,
-                              isDark,
                               currency,
                             ),
-                            const SizedBox(height: 22),
+                            const SizedBox(height: 16),
                             _buildLabel(theme, g, 'Investment Type',
                                 Icons.category_rounded),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 8),
                             _buildTypeSelector(theme, g, isDark, types),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 14),
                             _buildLabel(theme, g, 'Title', Icons.title_rounded),
                             const SizedBox(height: 8),
                             TextFormField(
@@ -660,12 +659,12 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                                   ? 'Title is required'
                                   : null,
                             ),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 14),
                             _buildLabel(theme, g, 'Date',
                                 Icons.calendar_today_rounded),
                             const SizedBox(height: 8),
                             _buildDatePicker(theme, g),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 14),
                             _buildLabel(
                               theme,
                               g,
@@ -674,7 +673,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                             ),
                             const SizedBox(height: 8),
                             _buildValidityDatePicker(theme, g),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 14),
                             _buildLabel(theme, g, 'Notes (Optional)',
                                 Icons.notes_rounded),
                             const SizedBox(height: 8),
@@ -686,10 +685,10 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                                     'e.g. Bank name, account no., gold weight...',
                               ),
                             ),
-                            const SizedBox(height: 28),
+                            const SizedBox(height: 20),
                             SizedBox(
                               width: double.infinity,
-                              height: 54,
+                              height: 52,
                               child: FilledButton.icon(
                                 onPressed: _save,
                                 icon: Icon(
@@ -800,7 +799,6 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
   Widget _buildAmountHeroCard(
     ThemeData theme,
     GlassTokens g,
-    bool isDark,
     CurrencyProvider currency,
   ) {
     final editDiff = isEditing ? _amount - widget.editInvestment!.amount : 0.0;
@@ -825,39 +823,19 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
             Container(
               width: double.infinity,
               decoration: BoxDecoration(
-                gradient: isDark
-                    ? const RadialGradient(
-                        center: Alignment(0, -0.9),
-                        radius: 1.25,
-                        colors: [
-                          Color(0xFF173D28),
-                          Color(0xFF09140E),
-                        ],
-                      )
-                    : const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Color(0xFFFFFFFF),
-                          Color(0xFFEAF2EC),
-                        ],
-                      ),
+                color: g.glassFillElevated,
                 borderRadius: BorderRadius.circular(AppRadius.xl),
                 border: Border.all(
                   color: fieldState.hasError
                       ? g.danger
-                      : isDark
-                          ? AppColors.accentMintLight.withValues(alpha: 0.34)
-                          : g.primary.withValues(alpha: 0.24),
-                  width: 1.3,
+                      : g.primary.withValues(alpha: 0.35),
+                  width: 1.2,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: isDark
-                        ? AppColors.accentMintLight.withValues(alpha: 0.14)
-                        : g.glassShadow,
-                    blurRadius: 22,
-                    offset: const Offset(0, 8),
+                    color: g.glassShadow,
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
                   ),
                 ],
               ),
@@ -868,20 +846,20 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                   onTap: () => _openCalculator(currency, fieldState),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.xl,
-                      vertical: 22,
+                      horizontal: AppSpacing.lg,
+                      vertical: 14,
                     ),
                     child: Column(
                       children: [
                         Text(
                           'PRINCIPAL AMOUNT',
                           style: theme.textTheme.labelSmall?.copyWith(
-                            letterSpacing: 1.5,
+                            letterSpacing: 1.4,
                             fontWeight: FontWeight.w700,
                             color: g.textSecondary,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 6),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
@@ -889,20 +867,20 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                                 ? formatInvestmentAmount(currency, _amount)
                                 : '${currency.symbol}0',
                             style: TextStyle(
-                              fontSize: 38,
+                              fontSize: 30,
                               fontWeight: FontWeight.w900,
-                              letterSpacing: -1.1,
+                              letterSpacing: -0.9,
                               color: hasAmount
                                   ? g.textPrimary
                                   : g.textSecondary.withValues(alpha: 0.55),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 10),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 7,
+                            horizontal: 12,
+                            vertical: 5,
                           ),
                           decoration: BoxDecoration(
                             color: g.primarySoft,
@@ -917,7 +895,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                             children: [
                               Icon(
                                 Icons.calculate_rounded,
-                                size: 16,
+                                size: 15,
                                 color: g.primary,
                               ),
                               const SizedBox(width: 6),
@@ -926,7 +904,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                                     ? 'Tap to recalculate'
                                     : 'Tap to calculate',
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
                                   color: g.primary,
                                 ),

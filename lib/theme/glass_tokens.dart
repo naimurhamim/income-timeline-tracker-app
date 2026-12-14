@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
 
+/// Selectable visual design styles persisted per user preference.
+enum AppThemeStyle {
+  nordicMinimal,
+  forestGlass,
+}
+
 /// Consistent spacing scale (4/8dp rhythm).
 abstract final class AppSpacing {
   static const double xs = 4;
@@ -30,7 +36,7 @@ abstract final class AppIconSize {
 abstract final class AppLayout {
   static const double maxContentWidth = 720;
   static const double railBreakpoint = 720;
-  static const double navClearance = 108;
+  static const double navClearance = 92;
 
   /// Reliable bottom system navigation bar inset across 3-button, 2-button,
   /// gesture navigation, and Android 15+ edge-to-edge windows.
@@ -51,7 +57,8 @@ abstract final class AppLayout {
   }
 }
 
-/// Semantic color + glassmorphism tokens tailored to H-AssetFlow's palette.
+/// Semantic color, hero gradient, and surface tokens supporting both
+/// Nordic Minimal and Forest Glass theme styles.
 @immutable
 class GlassTokens extends ThemeExtension<GlassTokens> {
   const GlassTokens({
@@ -83,6 +90,16 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
     required this.navIconInactive,
     required this.navIconActiveBg,
     required this.navIconActiveFg,
+    required this.isMinimal,
+    required this.heroGradientStart,
+    required this.heroGradientMid,
+    required this.heroGradientEnd,
+    required this.heroFg,
+    required this.heroSubFg,
+    required this.heroPillBg,
+    required this.heroInnerBg,
+    required this.heroInnerBorder,
+    required this.heroAccent,
   });
 
   final Color bg;
@@ -113,6 +130,26 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
   final Color navIconInactive;
   final Color navIconActiveBg;
   final Color navIconActiveFg;
+  final bool isMinimal;
+  final Color heroGradientStart;
+  final Color heroGradientMid;
+  final Color heroGradientEnd;
+  final Color heroFg;
+  final Color heroSubFg;
+  final Color heroPillBg;
+  final Color heroInnerBg;
+  final Color heroInnerBorder;
+  final Color heroAccent;
+
+  /// Resolves the appropriate token palette for [style] and [isDark].
+  static GlassTokens forStyle(AppThemeStyle style, {required bool isDark}) {
+    switch (style) {
+      case AppThemeStyle.nordicMinimal:
+        return isDark ? nordicDark : nordicLight;
+      case AppThemeStyle.forestGlass:
+        return isDark ? dark : light;
+    }
+  }
 
   static const GlassTokens light = GlassTokens(
     bg: Color(0xFFEFF3EF),
@@ -143,6 +180,16 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
     navIconInactive: Color(0xC2E5EFE7),
     navIconActiveBg: Color(0xFFF4F8F4),
     navIconActiveFg: Color(0xFF14452F),
+    isMinimal: false,
+    heroGradientStart: Color(0xFF14452F),
+    heroGradientMid: Color(0xFF1D583D),
+    heroGradientEnd: Color(0xFF286C4C),
+    heroFg: Color(0xFFFFFFFF),
+    heroSubFg: Color(0xCCFFFFFF),
+    heroPillBg: Color(0x29FFFFFF),
+    heroInnerBg: Color(0xFF0E3422),
+    heroInnerBorder: Color(0x24FFFFFF),
+    heroAccent: Color(0xFF8BF29C),
   );
 
   static const GlassTokens dark = GlassTokens(
@@ -174,6 +221,98 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
     navIconInactive: Color(0xFF8DA696),
     navIconActiveBg: Color(0xFF1B3325),
     navIconActiveFg: Color(0xFFF2F7F4),
+    isMinimal: false,
+    heroGradientStart: Color(0xFFB5F9AD),
+    heroGradientMid: Color(0xFF82EE96),
+    heroGradientEnd: Color(0xFFA2F69F),
+    heroFg: Color(0xFF06160C),
+    heroSubFg: Color(0xCC06160C),
+    heroPillBg: Color(0x1F06160C),
+    heroInnerBg: Color(0xFF0B1A12),
+    heroInnerBorder: Color(0x1FFFFFFF),
+    heroAccent: Color(0xFF6EF094),
+  );
+
+  static const GlassTokens nordicLight = GlassTokens(
+    bg: Color(0xFFE9EEF6),
+    bgGradientTop: Color(0xFFEDF2F8),
+    bgGradientBottom: Color(0xFFE3EAF4),
+    orbPrimary: Color(0xFFD6E2F0),
+    orbAccent: Color(0xFF0E8A98),
+    orbSecondary: Color(0xFFCFDCEB),
+    glassFill: Color(0xFFF7F9FD),
+    glassFillElevated: Color(0xFFFFFFFF),
+    glassBorder: Color(0xFFD6DFED),
+    glassShadow: Color(0x180B2545),
+    surface: Color(0xFFFFFFFF),
+    surfaceSubtle: Color(0xFFEAF0F7),
+    primary: Color(0xFF0E8A98),
+    onPrimary: Color(0xFFFFFFFF),
+    accent: Color(0xFF0B2545),
+    onAccent: Color(0xFFFFFFFF),
+    primarySoft: Color(0x180E8A98),
+    textPrimary: Color(0xFF0B2545),
+    textSecondary: Color(0xFF5D708A),
+    border: Color(0xFFD6DFED),
+    success: Color(0xFF0F8B78),
+    warning: Color(0xFFD97706),
+    danger: Color(0xFFDC2626),
+    navDockFill: Color(0xFF0B2545),
+    navDockBorder: Color(0x28FFFFFF),
+    navIconInactive: Color(0xB8D6E4F4),
+    navIconActiveBg: Color(0xFF0E8A98),
+    navIconActiveFg: Color(0xFFFFFFFF),
+    isMinimal: true,
+    heroGradientStart: Color(0xFF0B2545),
+    heroGradientMid: Color(0xFF0F3159),
+    heroGradientEnd: Color(0xFF133B66),
+    heroFg: Color(0xFFFFFFFF),
+    heroSubFg: Color(0xC8D6E4F4),
+    heroPillBg: Color(0x24FFFFFF),
+    heroInnerBg: Color(0x4506172C),
+    heroInnerBorder: Color(0x2AFFFFFF),
+    heroAccent: Color(0xFF1CC5D4),
+  );
+
+  static const GlassTokens nordicDark = GlassTokens(
+    bg: Color(0xFF071324),
+    bgGradientTop: Color(0xFF0B1C34),
+    bgGradientBottom: Color(0xFF050E1C),
+    orbPrimary: Color(0xFF102A4A),
+    orbAccent: Color(0xFF1CC5D4),
+    orbSecondary: Color(0xFF0B1E36),
+    glassFill: Color(0xFF0E2038),
+    glassFillElevated: Color(0xFF132A48),
+    glassBorder: Color(0x26A8C8EC),
+    glassShadow: Color(0x66000000),
+    surface: Color(0xFF0F233E),
+    surfaceSubtle: Color(0xFF163050),
+    primary: Color(0xFF1CC5D4),
+    onPrimary: Color(0xFF051824),
+    accent: Color(0xFF1CC5D4),
+    onAccent: Color(0xFF051824),
+    primarySoft: Color(0x241CC5D4),
+    textPrimary: Color(0xFFF1F5FB),
+    textSecondary: Color(0xFF8EA7C4),
+    border: Color(0x26A8C8EC),
+    success: Color(0xFF2DD4BF),
+    warning: Color(0xFFFBBF24),
+    danger: Color(0xFFFF6B6B),
+    navDockFill: Color(0xF00B1C33),
+    navDockBorder: Color(0x26A8C8EC),
+    navIconInactive: Color(0xFF8EA7C4),
+    navIconActiveBg: Color(0xFF1CC5D4),
+    navIconActiveFg: Color(0xFF051824),
+    isMinimal: true,
+    heroGradientStart: Color(0xFF0F2C4F),
+    heroGradientMid: Color(0xFF0D3A57),
+    heroGradientEnd: Color(0xFF0E5369),
+    heroFg: Color(0xFFF4F8FC),
+    heroSubFg: Color(0xC8C9DFF2),
+    heroPillBg: Color(0x241CC5D4),
+    heroInnerBg: Color(0x55061426),
+    heroInnerBorder: Color(0x331CC5D4),
+    heroAccent: Color(0xFF1CC5D4),
   );
 
   @override
@@ -206,6 +345,16 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
     Color? navIconInactive,
     Color? navIconActiveBg,
     Color? navIconActiveFg,
+    bool? isMinimal,
+    Color? heroGradientStart,
+    Color? heroGradientMid,
+    Color? heroGradientEnd,
+    Color? heroFg,
+    Color? heroSubFg,
+    Color? heroPillBg,
+    Color? heroInnerBg,
+    Color? heroInnerBorder,
+    Color? heroAccent,
   }) {
     return GlassTokens(
       bg: bg ?? this.bg,
@@ -236,6 +385,16 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
       navIconInactive: navIconInactive ?? this.navIconInactive,
       navIconActiveBg: navIconActiveBg ?? this.navIconActiveBg,
       navIconActiveFg: navIconActiveFg ?? this.navIconActiveFg,
+      isMinimal: isMinimal ?? this.isMinimal,
+      heroGradientStart: heroGradientStart ?? this.heroGradientStart,
+      heroGradientMid: heroGradientMid ?? this.heroGradientMid,
+      heroGradientEnd: heroGradientEnd ?? this.heroGradientEnd,
+      heroFg: heroFg ?? this.heroFg,
+      heroSubFg: heroSubFg ?? this.heroSubFg,
+      heroPillBg: heroPillBg ?? this.heroPillBg,
+      heroInnerBg: heroInnerBg ?? this.heroInnerBg,
+      heroInnerBorder: heroInnerBorder ?? this.heroInnerBorder,
+      heroAccent: heroAccent ?? this.heroAccent,
     );
   }
 
@@ -276,6 +435,17 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
           Color.lerp(navIconActiveBg, other.navIconActiveBg, t)!,
       navIconActiveFg:
           Color.lerp(navIconActiveFg, other.navIconActiveFg, t)!,
+      isMinimal: t < 0.5 ? isMinimal : other.isMinimal,
+      heroGradientStart:
+          Color.lerp(heroGradientStart, other.heroGradientStart, t)!,
+      heroGradientMid: Color.lerp(heroGradientMid, other.heroGradientMid, t)!,
+      heroGradientEnd: Color.lerp(heroGradientEnd, other.heroGradientEnd, t)!,
+      heroFg: Color.lerp(heroFg, other.heroFg, t)!,
+      heroSubFg: Color.lerp(heroSubFg, other.heroSubFg, t)!,
+      heroPillBg: Color.lerp(heroPillBg, other.heroPillBg, t)!,
+      heroInnerBg: Color.lerp(heroInnerBg, other.heroInnerBg, t)!,
+      heroInnerBorder: Color.lerp(heroInnerBorder, other.heroInnerBorder, t)!,
+      heroAccent: Color.lerp(heroAccent, other.heroAccent, t)!,
     );
   }
 }

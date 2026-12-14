@@ -48,7 +48,10 @@ class CircularFinanceRing extends StatelessWidget {
               progressColor: fg,
               trackColor: bg,
               strokeWidth: strokeWidth,
-              glow: dark,
+              glow: !g.isMinimal && dark,
+              concentricHaloColor: g.isMinimal
+                  ? g.accent.withValues(alpha: dark ? 0.24 : 0.14)
+                  : null,
             ),
             child: child,
           );
@@ -96,6 +99,7 @@ class _RingPainter extends CustomPainter {
     required this.trackColor,
     required this.strokeWidth,
     required this.glow,
+    this.concentricHaloColor,
   });
 
   final double progress;
@@ -103,12 +107,21 @@ class _RingPainter extends CustomPainter {
   final Color trackColor;
   final double strokeWidth;
   final bool glow;
+  final Color? concentricHaloColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
     if (radius <= 0) return;
+
+    if (concentricHaloColor != null) {
+      final haloPaint = Paint()
+        ..color = concentricHaloColor!
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth + 6;
+      canvas.drawCircle(center, radius, haloPaint);
+    }
 
     final trackPaint = Paint()
       ..color = trackColor
@@ -148,7 +161,8 @@ class _RingPainter extends CustomPainter {
         oldDelegate.progressColor != progressColor ||
         oldDelegate.trackColor != trackColor ||
         oldDelegate.strokeWidth != strokeWidth ||
-        oldDelegate.glow != glow;
+        oldDelegate.glow != glow ||
+        oldDelegate.concentricHaloColor != concentricHaloColor;
   }
 }
 
@@ -488,6 +502,9 @@ class CategoryDonutChart extends StatelessWidget {
               progress: progress,
               strokeWidth: strokeWidth,
               emptyTrackColor: g.surfaceSubtle,
+              concentricHaloColor: g.isMinimal
+                  ? g.accent.withValues(alpha: dark ? 0.22 : 0.10)
+                  : null,
             ),
             child: child,
           );
@@ -596,6 +613,7 @@ class _DonutPainter extends CustomPainter {
     required this.progress,
     required this.strokeWidth,
     required this.emptyTrackColor,
+    this.concentricHaloColor,
   });
 
   final List<DonutSegment> segments;
@@ -603,12 +621,21 @@ class _DonutPainter extends CustomPainter {
   final double progress;
   final double strokeWidth;
   final Color emptyTrackColor;
+  final Color? concentricHaloColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
     if (radius <= 0) return;
+
+    if (concentricHaloColor != null) {
+      final haloPaint = Paint()
+        ..color = concentricHaloColor!
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth + 6;
+      canvas.drawCircle(center, radius, haloPaint);
+    }
 
     if (segments.isEmpty || total <= 0) {
       final trackPaint = Paint()
@@ -644,6 +671,7 @@ class _DonutPainter extends CustomPainter {
         oldDelegate.total != total ||
         oldDelegate.progress != progress ||
         oldDelegate.strokeWidth != strokeWidth ||
-        oldDelegate.emptyTrackColor != emptyTrackColor;
+        oldDelegate.emptyTrackColor != emptyTrackColor ||
+        oldDelegate.concentricHaloColor != concentricHaloColor;
   }
 }

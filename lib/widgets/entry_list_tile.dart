@@ -32,7 +32,7 @@ class EntryListTile extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 4),
       child: BouncyTap(
         onPressed: onTap,
         child: GlassContainer(
@@ -42,49 +42,34 @@ class EntryListTile extends StatelessWidget {
           borderColor: entry.isOverdue
               ? g.danger.withValues(alpha: 0.4)
               : g.glassBorder,
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           child: Row(
             children: [
               _buildLeadingIcon(context, theme),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            entry.title,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              decoration: entry.isReceived
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _buildPriorityTag(),
-                      ],
+                    Text(
+                      entry.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        decoration: entry.isReceived
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
-                        _buildTypeBadge(theme),
-                        const SizedBox(width: 8),
-                        Icon(
-                          Icons.calendar_today_rounded,
-                          size: 12,
-                          color: g.textSecondary,
-                        ),
-                        const SizedBox(width: 3),
                         Flexible(
                           child: Text(
-                            DateFormat('dd MMM yy').format(entry.expectedDate),
+                            '${entry.type} · ${DateFormat('dd MMM yy').format(entry.expectedDate)}',
                             style: theme.textTheme.bodySmall,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -129,11 +114,11 @@ class EntryListTile extends StatelessWidget {
     final iconColor = _getCategoryColor(isDark);
 
     return Container(
-      width: 44,
-      height: 44,
+      width: 42,
+      height: 42,
       decoration: BoxDecoration(
         color: iconColor.withValues(alpha: isDark ? 0.22 : 0.12),
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: iconColor.withValues(alpha: isDark ? 0.42 : 0.2),
         ),
@@ -144,7 +129,7 @@ class EntryListTile extends StatelessWidget {
             child: Icon(
               _getTypeIcon(),
               color: iconColor,
-              size: 22,
+              size: 21,
             ),
           ),
           if (entry.isReceived)
@@ -152,8 +137,8 @@ class EntryListTile extends StatelessWidget {
               right: 0,
               bottom: 0,
               child: Container(
-                width: 16,
-                height: 16,
+                width: 15,
+                height: 15,
                 decoration: BoxDecoration(
                   color: g.success,
                   shape: BoxShape.circle,
@@ -162,32 +147,11 @@ class EntryListTile extends StatelessWidget {
                 child: const Icon(
                   Icons.check,
                   color: Colors.white,
-                  size: 10,
+                  size: 9,
                 ),
               ),
             ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildTypeBadge(ThemeData theme) {
-    final isDark = theme.brightness == Brightness.dark;
-    final badgeColor =
-        isDark ? AppColors.accentMintLight : AppColors.deepForest;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: badgeColor.withValues(alpha: isDark ? 0.18 : 0.12),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        entry.type,
-        style: TextStyle(
-          color: badgeColor,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-        ),
       ),
     );
   }
@@ -207,7 +171,7 @@ class EntryListTile extends StatelessWidget {
       color = g.danger;
       text = 'Overdue';
     } else {
-      color = AppColors.info;
+      color = g.primary;
       text = '${entry.daysRemaining}d left';
     }
 
@@ -260,44 +224,5 @@ class EntryListTile extends StatelessWidget {
       default:
         return AppColors.adaptiveColor(AppColors.primaryTeal, isDark);
     }
-  }
-
-  Widget _buildPriorityTag() {
-    var label = '';
-    var color = AppColors.primaryTeal;
-
-    switch (entry.priority) {
-      case 3:
-        label = 'H';
-        color = AppColors.priorityHigh;
-        break;
-      case 2:
-        label = 'M';
-        color = AppColors.priorityMedium;
-        break;
-      case 1:
-        label = 'L';
-        color = AppColors.priorityLow;
-        break;
-    }
-
-    if (label.isEmpty) return const SizedBox.shrink();
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withValues(alpha: 0.45), width: 0.6),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 9,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
   }
 }

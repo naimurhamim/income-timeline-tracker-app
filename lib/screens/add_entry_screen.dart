@@ -28,7 +28,6 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   DateTime _selectedDate = DateTime.now().add(const Duration(days: 30));
   String _selectedType = 'FD';
   String? _selectedCategoryId;
-  int _priority = 2;
   bool _isRecurring = false;
   String? _recurringType;
   bool _hasRecurringEndDate = false;
@@ -48,7 +47,6 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
       _selectedDate = e.expectedDate;
       _selectedType = e.type;
       _selectedCategoryId = e.categoryId;
-      _priority = e.priority;
       _isRecurring = e.isRecurring;
       _recurringType = e.recurringType;
       if (e.recurringEndDate != null) {
@@ -126,8 +124,8 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _buildAmountHeroCard(theme, g, isDark, currency),
-                            const SizedBox(height: 22),
+                            _buildAmountHeroCard(theme, g, currency),
+                            const SizedBox(height: 16),
                             _buildLabel(theme, g, 'Title', Icons.title_rounded),
                             const SizedBox(height: 8),
                             TextFormField(
@@ -139,13 +137,13 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                                   ? 'Title is required'
                                   : null,
                             ),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 14),
                             _buildLabel(theme, g, 'Expected Date',
                                 Icons.calendar_today_rounded),
                             const SizedBox(height: 8),
                             _buildDatePicker(theme, g),
                             if (isEditing && widget.editEntry!.isReceived) ...[
-                              const SizedBox(height: 20),
+                              const SizedBox(height: 14),
                               _buildLabel(
                                 theme,
                                 g,
@@ -155,26 +153,21 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                               const SizedBox(height: 8),
                               _buildReceivedDatePicker(theme, g),
                             ],
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 14),
                             _buildLabel(
                                 theme, g, 'Category', Icons.category_rounded),
                             const SizedBox(height: 8),
                             _buildCategorySelector(
                                 theme, g, isDark, categoryProvider),
-                            const SizedBox(height: 20),
-                            _buildLabel(
-                                theme, g, 'Priority', Icons.flag_rounded),
-                            const SizedBox(height: 8),
-                            _buildPrioritySelector(theme, g),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 14),
                             _buildRecurringToggle(theme, g),
                             if (_isRecurring) ...[
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 10),
                               _buildRecurringTypeSelector(theme, g),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 10),
                               _buildRecurringExpiryToggle(theme, g),
                             ],
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 14),
                             _buildLabel(theme, g, 'Notes (Optional)',
                                 Icons.notes_rounded),
                             const SizedBox(height: 8),
@@ -185,10 +178,10 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                                 hintText: 'Add any notes...',
                               ),
                             ),
-                            const SizedBox(height: 28),
+                            const SizedBox(height: 20),
                             SizedBox(
                               width: double.infinity,
-                              height: 54,
+                              height: 52,
                               child: FilledButton.icon(
                                 onPressed: _saveEntry,
                                 icon: Icon(isEditing
@@ -220,47 +213,26 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   Widget _buildAmountHeroCard(
     ThemeData theme,
     GlassTokens g,
-    bool isDark,
     CurrencyProvider currency,
   ) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.xl,
-        vertical: 22,
+        horizontal: AppSpacing.lg,
+        vertical: 14,
       ),
       decoration: BoxDecoration(
-        gradient: isDark
-            ? const RadialGradient(
-                center: Alignment(0, -0.9),
-                radius: 1.25,
-                colors: [
-                  Color(0xFF173D28),
-                  Color(0xFF09140E),
-                ],
-              )
-            : const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFFFFFFFF),
-                  Color(0xFFEAF2EC),
-                ],
-              ),
+        color: g.glassFillElevated,
         borderRadius: BorderRadius.circular(AppRadius.xl),
         border: Border.all(
-          color: isDark
-              ? AppColors.accentMintLight.withValues(alpha: 0.34)
-              : g.primary.withValues(alpha: 0.24),
-          width: 1.3,
+          color: g.primary.withValues(alpha: 0.35),
+          width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: isDark
-                ? AppColors.accentMintLight.withValues(alpha: 0.14)
-                : g.glassShadow,
-            blurRadius: 22,
-            offset: const Offset(0, 8),
+            color: g.glassShadow,
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -274,21 +246,21 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
               color: g.textSecondary,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           TextFormField(
             controller: _amountController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 36,
+              fontSize: 30,
               fontWeight: FontWeight.w900,
-              letterSpacing: -1.0,
+              letterSpacing: -0.9,
               color: g.textPrimary,
             ),
             decoration: InputDecoration(
               hintText: '${currency.symbol}0',
               hintStyle: TextStyle(
-                fontSize: 36,
+                fontSize: 30,
                 fontWeight: FontWeight.w900,
                 color: g.textSecondary.withValues(alpha: 0.45),
               ),
@@ -424,56 +396,6 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                 ),
               ),
             ],
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildPrioritySelector(ThemeData theme, GlassTokens g) {
-    final priorities = [
-      {'value': 1, 'label': 'Low', 'color': AppColors.priorityLow},
-      {'value': 2, 'label': 'Medium', 'color': AppColors.priorityMedium},
-      {'value': 3, 'label': 'High', 'color': AppColors.priorityHigh},
-    ];
-
-    return Row(
-      children: priorities.map((p) {
-        final value = p['value'] as int;
-        final label = p['label'] as String;
-        final color = p['color'] as Color;
-        final isSelected = _priority == value;
-
-        return Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: GlassContainer(
-              borderRadius: AppRadius.md,
-              blur: 0,
-              elevated: isSelected,
-              fillColor: isSelected
-                  ? color.withValues(alpha: 0.16)
-                  : g.glassFill,
-              borderColor: isSelected ? color : g.glassBorder,
-              onTap: () => setState(() => _priority = value),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.flag_rounded, size: 16, color: color),
-                  const SizedBox(width: 4),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: isSelected ? color : g.textPrimary,
-                      fontWeight:
-                          isSelected ? FontWeight.w700 : FontWeight.w500,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         );
       }).toList(),
@@ -718,7 +640,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
       expectedDate: _selectedDate,
       type: _selectedType,
       categoryId: _selectedCategoryId,
-      priority: _priority,
+      priority: widget.editEntry?.priority ?? 2,
       notes: _notesController.text.trim().isEmpty
           ? null
           : _notesController.text.trim(),

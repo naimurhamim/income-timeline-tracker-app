@@ -9,8 +9,8 @@ import '../theme/glass_tokens.dart';
 import 'app_toast.dart';
 import 'glass_surface.dart';
 
-/// Account & Data card shown in Settings for private Google Drive auto-backup
-/// and offline JSON Export / Import.
+/// Unified Account, Google Drive sync, and local JSON Export / Import card
+/// shown at the top of Settings without nested double borders.
 class AccountCard extends StatelessWidget {
   const AccountCard({super.key});
 
@@ -20,188 +20,158 @@ class AccountCard extends StatelessWidget {
     final g = context.glass;
     final textTheme = Theme.of(context).textTheme;
 
+    final String subtitle;
+    if (account.isSignedIn) {
+      final base = account.email.isNotEmpty
+          ? account.email
+          : 'Private Google Drive';
+      subtitle = account.lastSyncedAt != null
+          ? '$base · ${DateFormat('d MMM, h:mm a').format(account.lastSyncedAt!)}'
+          : base;
+    } else if (account.isAvailable) {
+      subtitle = 'Private Google Drive sync & local JSON backup';
+    } else {
+      subtitle = 'Local profile · Use JSON Export/Import below';
+    }
+
     return GlassContainer(
-      borderRadius: AppRadius.md,
+      borderRadius: AppRadius.lg,
       blur: 0,
-      elevated: account.isSignedIn,
+      elevated: true,
       borderColor: account.isSignedIn ? g.primary : g.glassBorder,
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: account.isSignedIn ? g.primarySoft : g.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: Icon(
-                  account.isSignedIn
-                      ? Icons.cloud_done_outlined
-                      : Icons.cloud_outlined,
-                  color: account.isSignedIn ? g.primary : g.textSecondary,
-                  size: AppIconSize.lg,
-                ),
+              _AccountAvatar(
+                photoUrl: account.photoUrl,
+                isSignedIn: account.isSignedIn,
+                name: account.displayName,
+                email: account.email,
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Private Google Drive',
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            account.isSignedIn &&
+                                    account.displayName.trim().isNotEmpty
+                                ? account.displayName.trim()
+                                : 'H-AssetFlow',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        if (account.isSignedIn) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          _SyncStatusBadge(isSyncing: account.isSyncing, g: g),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      account.isSignedIn
-                          ? 'Auto-syncs to your own Drive appDataFolder on every change'
-                          : 'Back up privately to your own Google Drive (only you have access)',
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: textTheme.bodySmall,
                     ),
                   ],
                 ),
               ),
-              if (account.isSignedIn) ...[
-                const SizedBox(width: AppSpacing.sm),
-                _SyncStatusBadge(isSyncing: account.isSyncing, g: g),
-              ],
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          if (!account.isAvailable)
-            Text(
-              'Google Drive auto-sync activates on Android & iOS. Use JSON Export/Import below anytime.',
-              style: textTheme.bodySmall,
-            )
-          else if (!account.isSignedIn)
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                key: const Key('google_sign_in_button'),
-                onPressed:
-                    account.isBusy ? null : () => _signIn(context, account),
-                icon: account.isBusy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.login_rounded, size: 18),
-                label: Text(
-                  account.isBusy ? 'Connecting...' : 'Sign in with Google',
-                ),
-              ),
-            )
-          else ...[
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: g.surfaceSubtle,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: g.primary,
-                    backgroundImage: (account.photoUrl != null &&
-                            account.photoUrl!.isNotEmpty)
-                        ? NetworkImage(account.photoUrl!)
-                        : null,
-                    child: (account.photoUrl == null ||
-                            account.photoUrl!.isEmpty)
-                        ? Text(
-                            _initial(account.displayName, account.email),
-                            style: textTheme.labelLarge?.copyWith(
-                              color: g.onPrimary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          )
-                        : null,
+          if (account.isAvailable) ...[
+            const SizedBox(height: AppSpacing.md),
+            if (!account.isSignedIn)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const Key('google_sign_in_button'),
+                  onPressed:
+                      account.isBusy ? null : () => _signIn(context, account),
+                  icon: account.isBusy
+                      ? const SizedBox(
+                          width: 17,
+                          height: 17,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.login_rounded, size: 18),
+                  label: Text(
+                    account.isBusy ? 'Connecting...' : 'Sign in with Google',
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          account.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          account.email.isNotEmpty
-                              ? account.email
-                              : 'Connected',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall,
-                        ),
-                        if (account.lastSyncedAt != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            'Last backup: ${DateFormat('d MMM, h:mm a').format(account.lastSyncedAt!)}',
-                            style: textTheme.labelSmall,
-                          ),
-                        ],
-                      ],
+                ),
+              )
+            else
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  FilledButton.icon(
+                    onPressed: account.isBusy
+                        ? null
+                        : () async {
+                            final rootOverlay =
+                                Overlay.maybeOf(context, rootOverlay: true);
+                            final ok = await account.backupNow();
+                            if (ok && context.mounted) {
+                              showAppToast(
+                                context,
+                                'Google Drive backup updated.',
+                                type: AppToastType.success,
+                                overlay: rootOverlay,
+                              );
+                            }
+                          },
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
                     ),
+                    icon: const Icon(Icons.cloud_upload_outlined, size: 17),
+                    label: const Text('Backup'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: account.isBusy
+                        ? null
+                        : () => _confirmRestore(context, account),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                    ),
+                    icon: const Icon(Icons.cloud_download_outlined, size: 17),
+                    label: const Text('Restore'),
+                  ),
+                  TextButton.icon(
+                    key: const Key('sign_out_button'),
+                    onPressed: account.isBusy
+                        ? null
+                        : () => _confirmSignOut(context, account),
+                    style: TextButton.styleFrom(
+                      foregroundColor: g.danger,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                    ),
+                    icon: const Icon(Icons.logout_rounded, size: 17),
+                    label: const Text('Sign Out'),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                FilledButton.icon(
-                  onPressed: account.isBusy
-                      ? null
-                      : () async {
-                          final rootOverlay =
-                              Overlay.maybeOf(context, rootOverlay: true);
-                          final ok = await account.backupNow();
-                          if (ok && context.mounted) {
-                            showAppToast(
-                              context,
-                              'Google Drive backup updated.',
-                              type: AppToastType.success,
-                              overlay: rootOverlay,
-                            );
-                          }
-                        },
-                  icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                  label: const Text('Backup Now'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: account.isBusy
-                      ? null
-                      : () => _confirmRestore(context, account),
-                  icon: const Icon(Icons.cloud_download_outlined, size: 18),
-                  label: const Text('Restore'),
-                ),
-                TextButton.icon(
-                  key: const Key('sign_out_button'),
-                  onPressed: account.isBusy
-                      ? null
-                      : () => _confirmSignOut(context, account),
-                  icon: const Icon(Icons.logout_rounded, size: 18),
-                  label: const Text('Sign Out'),
-                ),
-              ],
-            ),
           ],
-          const Divider(height: AppSpacing.xl),
+          const Divider(height: AppSpacing.lg),
           const DataBackupTiles(),
           if (account.errorMessage != null) ...[
             const SizedBox(height: AppSpacing.sm),
@@ -226,13 +196,6 @@ class AccountCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  static String _initial(String name, String email) {
-    final src = name.trim().isNotEmpty
-        ? name.trim()
-        : (email.trim().isNotEmpty ? email.trim() : 'M');
-    return src.substring(0, 1).toUpperCase();
   }
 
   Future<void> _signIn(BuildContext context, AccountProvider account) async {
@@ -384,6 +347,61 @@ class AccountCard extends StatelessWidget {
   }
 }
 
+class _AccountAvatar extends StatelessWidget {
+  const _AccountAvatar({
+    required this.photoUrl,
+    required this.isSignedIn,
+    required this.name,
+    required this.email,
+  });
+
+  final String? photoUrl;
+  final bool isSignedIn;
+  final String name;
+  final String email;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.glass;
+    final hasPhoto = isSignedIn && photoUrl != null && photoUrl!.isNotEmpty;
+    if (hasPhoto) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Image.network(
+          photoUrl!,
+          width: 52,
+          height: 52,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const AppLogoMark(size: 52),
+        ),
+      );
+    }
+    if (isSignedIn) {
+      final src = name.trim().isNotEmpty
+          ? name.trim()
+          : (email.trim().isNotEmpty ? email.trim() : 'H');
+      return Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          color: g.primary,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Center(
+          child: Text(
+            src.substring(0, 1).toUpperCase(),
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: g.onPrimary,
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+        ),
+      );
+    }
+    return const AppLogoMark(size: 52);
+  }
+}
+
 class _SyncStatusBadge extends StatelessWidget {
   const _SyncStatusBadge({required this.isSyncing, required this.g});
 
@@ -393,7 +411,7 @@ class _SyncStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: g.primarySoft,
         borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -404,18 +422,18 @@ class _SyncStatusBadge extends StatelessWidget {
         children: [
           if (isSyncing)
             SizedBox(
-              width: 12,
-              height: 12,
+              width: 11,
+              height: 11,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 color: g.primary,
               ),
             )
           else
-            Icon(Icons.check_rounded, size: 14, color: g.success),
-          const SizedBox(width: 5),
+            Icon(Icons.check_rounded, size: 13, color: g.success),
+          const SizedBox(width: 4),
           Text(
-            isSyncing ? 'Syncing...' : 'Synced',
+            isSyncing ? 'Syncing' : 'Synced',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: isSyncing ? g.primary : g.success,
                   fontWeight: FontWeight.w700,
@@ -427,7 +445,7 @@ class _SyncStatusBadge extends StatelessWidget {
   }
 }
 
-/// Offline JSON Export & Merge / Replace Import controls.
+/// Compact inline offline JSON Export & Import controls.
 class DataBackupTiles extends StatelessWidget {
   const DataBackupTiles({super.key});
 
@@ -437,36 +455,38 @@ class DataBackupTiles extends StatelessWidget {
     final g = context.glass;
     final textTheme = Theme.of(context).textTheme;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Text(
-          'Local Data Export & Import',
-          style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+        Icon(Icons.folder_zip_outlined, size: 18, color: g.textSecondary),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'Local JSON',
+            style: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          'Save an offline JSON copy of your entries, investments, and categories or restore from any backup file.',
-          style: textTheme.bodySmall?.copyWith(color: g.textSecondary),
+        OutlinedButton.icon(
+          key: const Key('export_data_tile'),
+          onPressed: account.isBusy ? null : () => _export(context),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            minimumSize: const Size(0, 32),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          icon: const Icon(Icons.download_rounded, size: 15),
+          label: const Text('Export', style: TextStyle(fontSize: 12)),
         ),
-        const SizedBox(height: AppSpacing.md),
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: [
-            OutlinedButton.icon(
-              key: const Key('export_data_tile'),
-              onPressed: account.isBusy ? null : () => _export(context),
-              icon: const Icon(Icons.download_rounded, size: 18),
-              label: const Text('Export JSON'),
-            ),
-            OutlinedButton.icon(
-              key: const Key('import_data_tile'),
-              onPressed: account.isBusy ? null : () => _import(context),
-              icon: const Icon(Icons.upload_file_outlined, size: 18),
-              label: const Text('Import JSON'),
-            ),
-          ],
+        const SizedBox(width: 6),
+        OutlinedButton.icon(
+          key: const Key('import_data_tile'),
+          onPressed: account.isBusy ? null : () => _import(context),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            minimumSize: const Size(0, 32),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          icon: const Icon(Icons.upload_file_outlined, size: 15),
+          label: const Text('Import', style: TextStyle(fontSize: 12)),
         ),
       ],
     );

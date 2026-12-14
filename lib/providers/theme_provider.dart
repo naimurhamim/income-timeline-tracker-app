@@ -1,23 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../theme/glass_tokens.dart';
 
 class ThemeProvider extends ChangeNotifier {
   static const String _prefKey = 'theme_mode_v1';
+  static const String _stylePrefKey = 'theme_style_v1';
 
   ThemeMode _themeMode = ThemeMode.system;
+  AppThemeStyle _themeStyle = AppThemeStyle.nordicMinimal;
 
   ThemeMode get themeMode => _themeMode;
+  AppThemeStyle get themeStyle => _themeStyle;
   bool get isDark => _themeMode == ThemeMode.dark;
 
   Future<void> init() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString(_prefKey);
-      if (saved != null) {
+      final savedMode = prefs.getString(_prefKey);
+      final savedStyle = prefs.getString(_stylePrefKey);
+      var changed = false;
+
+      if (savedMode != null) {
         _themeMode = ThemeMode.values.firstWhere(
-          (m) => m.name == saved,
+          (m) => m.name == savedMode,
           orElse: () => ThemeMode.system,
         );
+        changed = true;
+      }
+
+      if (savedStyle != null) {
+        _themeStyle = AppThemeStyle.values.firstWhere(
+          (s) => s.name == savedStyle,
+          orElse: () => AppThemeStyle.nordicMinimal,
+        );
+        changed = true;
+      }
+
+      if (changed) {
         notifyListeners();
       }
     } catch (_) {}
@@ -39,6 +58,16 @@ class ThemeProvider extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefKey, mode.name);
+    } catch (_) {}
+  }
+
+  Future<void> setThemeStyle(AppThemeStyle style) async {
+    if (_themeStyle == style) return;
+    _themeStyle = style;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_stylePrefKey, style.name);
     } catch (_) {}
   }
 }

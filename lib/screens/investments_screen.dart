@@ -41,6 +41,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
   final _searchController = TextEditingController();
   int _activeTab = 0; // 0 = Investments, 1 = Cash
   bool _isSearching = false;
+  bool _showAllocationChart = false;
 
   int get activeTab => _activeTab;
 
@@ -338,6 +339,23 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                                   ),
                           ),
                           const SizedBox(width: AppSpacing.xs),
+                          if (activeTotals.length >= 2) ...[
+                            GlassCircleButton(
+                              icon: _showAllocationChart
+                                  ? Icons.pie_chart_rounded
+                                  : Icons.pie_chart_outline_rounded,
+                              iconColor: _showAllocationChart
+                                  ? g.primary
+                                  : g.textPrimary,
+                              tooltip: _showAllocationChart
+                                  ? 'Hide breakdown chart'
+                                  : 'Show breakdown chart',
+                              size: 42,
+                              onTap: () => setState(() =>
+                                  _showAllocationChart = !_showAllocationChart),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                          ],
                           GlassCircleButton(
                             icon: _isSearching
                                 ? Icons.close_rounded
@@ -348,26 +366,19 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                             onTap: () =>
                                 _toggleSearch(invProvider, walletProvider),
                           ),
-                          const SizedBox(width: AppSpacing.xs),
-                          GlassPillButton(
-                            icon: Icons.add_rounded,
-                            label: 'Add',
-                            selected: true,
-                            onTap: openAddForCurrentTab,
-                          ),
                         ],
                       ),
                     ),
                   ),
 
-                  // ─── Total Assets Hero Card ───
+                  // ─── Total Assets Hero Card (tabs switch inside hero) ───
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(
                         AppSpacing.lg,
                         AppSpacing.xs,
                         AppSpacing.lg,
-                        AppSpacing.md,
+                        AppSpacing.sm,
                       ),
                       child: _buildHeroCard(
                         theme: theme,
@@ -389,47 +400,8 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                     ),
                   ),
 
-                  // ─── 2-Segment Frosted Switcher: Investments | Cash ───
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        0,
-                        AppSpacing.lg,
-                        AppSpacing.md,
-                      ),
-                      child: GlassContainer(
-                        borderRadius: AppRadius.pill,
-                        blur: 0,
-                        padding: const EdgeInsets.all(4),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _AssetSegmentButton(
-                                label:
-                                    'Investments (${invProvider.allInvestments.length})',
-                                icon: Icons.trending_up_rounded,
-                                selected: _activeTab == 0,
-                                onTap: () => switchToTab(0),
-                              ),
-                            ),
-                            Expanded(
-                              child: _AssetSegmentButton(
-                                label:
-                                    'Cash (${walletProvider.allWallets.length})',
-                                icon: Icons.payments_rounded,
-                                selected: _activeTab == 1,
-                                onTap: () => switchToTab(1),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // ─── Allocation Donut (when 2+ types in current sub-tab) ───
-                  if (activeTotals.length >= 2)
+                  // ─── Toggleable Allocation Donut (when 2+ types) ───
+                  if (activeTotals.length >= 2 && _showAllocationChart)
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(
@@ -551,28 +523,19 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     }
 
     return [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                provider.selectedTypeFilter != null
-                    ? '${provider.selectedTypeFilter} Records'
-                    : 'Portfolio Records',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+      if (provider.selectedTypeFilter != null)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+            child: Text(
+              '${provider.selectedTypeFilter} Records',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: g.textSecondary,
               ),
-              Text(
-                'Tap amount to calculate',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
+            ),
           ),
         ),
-      ),
       SliverList(
         delegate: SliverChildBuilderDelegate(
           (context, index) {
@@ -687,28 +650,19 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     }
 
     return [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                provider.selectedTypeFilter != null
-                    ? '${provider.selectedTypeFilter} Accounts'
-                    : 'Cash Accounts',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+      if (provider.selectedTypeFilter != null)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+            child: Text(
+              '${provider.selectedTypeFilter} Accounts',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: g.textSecondary,
               ),
-              Text(
-                'Tap balance for +/-',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
+            ),
           ),
         ),
-      ),
       SliverList(
         delegate: SliverChildBuilderDelegate(
           (context, index) {
@@ -822,42 +776,32 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     required String? activeFilterLabel,
     required double activeFilteredTotal,
   }) {
+    final g = context.glass;
     final totalAssets =
         invProvider.totalInvested + walletProvider.totalCashBalance;
-    final heroFg = isDark ? const Color(0xFF06160C) : Colors.white;
-    final heroSubFg = isDark
-        ? const Color(0xCC06160C)
-        : Colors.white.withValues(alpha: 0.78);
-    final pillBg = isDark
-        ? const Color(0xFF06160C).withValues(alpha: 0.12)
-        : Colors.white.withValues(alpha: 0.16);
-    final innerBg = isDark
-        ? const Color(0xFF06160C).withValues(alpha: 0.1)
-        : Colors.white.withValues(alpha: 0.14);
-    final innerActiveBg = isDark
-        ? const Color(0xFF06160C).withValues(alpha: 0.18)
-        : Colors.white.withValues(alpha: 0.24);
-    final innerBorder = isDark
-        ? const Color(0xFF06160C).withValues(alpha: 0.25)
-        : Colors.white.withValues(alpha: 0.35);
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: isDark
-            ? AppColors.darkMintHeroGradient
-            : AppColors.lightForestHeroGradient,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            g.heroGradientStart,
+            g.heroGradientMid,
+            g.heroGradientEnd,
+          ],
+        ),
         borderRadius: BorderRadius.circular(AppRadius.xl),
         border: Border.all(
-          color: Colors.white.withValues(alpha: isDark ? 0.45 : 0.22),
-          width: 1.2,
+          color: g.heroInnerBorder,
+          width: 1.1,
         ),
         boxShadow: [
           BoxShadow(
-            color: (isDark ? AppColors.accentMintLight : AppColors.deepForest)
-                .withValues(alpha: isDark ? 0.24 : 0.28),
-            blurRadius: 22,
+            color: g.heroGradientStart.withValues(alpha: isDark ? 0.28 : 0.24),
+            blurRadius: g.isMinimal ? 18 : 22,
             offset: const Offset(0, 8),
           ),
         ],
@@ -871,8 +815,8 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
               Text(
                 'Total Assets',
                 style: TextStyle(
-                  color: heroSubFg,
-                  fontSize: 14,
+                  color: g.heroSubFg,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -880,7 +824,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: pillBg,
+                  color: g.heroPillBg,
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
                 child: Row(
@@ -888,15 +832,15 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                   children: [
                     Icon(
                       Icons.account_balance_wallet_rounded,
-                      color: isDark ? heroFg : AppColors.accentMintLight,
-                      size: 14,
+                      color: g.heroAccent,
+                      size: 13.5,
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      'Portfolio + Cash',
+                      'Tap below to switch',
                       style: TextStyle(
-                        color: heroFg,
-                        fontSize: 11.5,
+                        color: g.heroFg,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -905,26 +849,26 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
               formatInvestmentAmount(currency, totalAssets),
               style: TextStyle(
-                color: heroFg,
-                fontSize: 34,
+                color: g.heroFg,
+                fontSize: 32,
                 fontWeight: FontWeight.w900,
                 letterSpacing: -0.9,
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
                 child: Material(
-                  color: _activeTab == 0 ? innerActiveBg : innerBg,
+                  color: g.heroInnerBg,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   child: InkWell(
                     onTap: () => switchToTab(0),
@@ -936,20 +880,44 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                       ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: _activeTab == 0
-                            ? Border.all(color: innerBorder, width: 1.2)
-                            : null,
+                        border: Border.all(
+                          color: _activeTab == 0
+                              ? g.heroAccent
+                              : g.heroInnerBorder,
+                          width: _activeTab == 0 ? 1.5 : 1.0,
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'Investments',
-                            style: TextStyle(
-                              color: heroSubFg,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          Row(
+                            children: [
+                              if (_activeTab == 0) ...[
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: g.heroAccent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  'Investments (${invProvider.allInvestments.length})',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: _activeTab == 0
+                                        ? g.heroAccent
+                                        : Colors.white.withValues(alpha: 0.72),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 3),
                           FittedBox(
@@ -960,20 +928,11 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                                 currency,
                                 invProvider.totalInvested,
                               ),
-                              style: TextStyle(
-                                color: heroFg,
+                              style: const TextStyle(
+                                color: Colors.white,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
                               ),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${invProvider.allInvestments.length} ${invProvider.allInvestments.length == 1 ? 'record' : 'records'}',
-                            style: TextStyle(
-                              color: heroSubFg,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
@@ -985,7 +944,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Material(
-                  color: _activeTab == 1 ? innerActiveBg : innerBg,
+                  color: g.heroInnerBg,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   child: InkWell(
                     onTap: () => switchToTab(1),
@@ -997,20 +956,44 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                       ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: _activeTab == 1
-                            ? Border.all(color: innerBorder, width: 1.2)
-                            : null,
+                        border: Border.all(
+                          color: _activeTab == 1
+                              ? g.heroAccent
+                              : g.heroInnerBorder,
+                          width: _activeTab == 1 ? 1.5 : 1.0,
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'Available Cash',
-                            style: TextStyle(
-                              color: heroSubFg,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          Row(
+                            children: [
+                              if (_activeTab == 1) ...[
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: g.heroAccent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  'Available Cash (${walletProvider.allWallets.length})',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: _activeTab == 1
+                                        ? g.heroAccent
+                                        : Colors.white.withValues(alpha: 0.72),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 3),
                           FittedBox(
@@ -1021,20 +1004,11 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                                 currency,
                                 walletProvider.totalCashBalance,
                               ),
-                              style: TextStyle(
-                                color: heroFg,
+                              style: const TextStyle(
+                                color: Colors.white,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
                               ),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${walletProvider.allWallets.length} ${walletProvider.allWallets.length == 1 ? 'account' : 'accounts'}',
-                            style: TextStyle(
-                              color: heroSubFg,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
@@ -1046,19 +1020,18 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
             ],
           ),
           if (activeFilterLabel != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: isDark
-                    ? AppColors.obsidianCardDark
-                    : const Color(0xFF0E3422),
+                color: g.heroInnerBg,
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: g.heroInnerBorder),
               ),
               child: Text(
                 '$activeFilterLabel: ${formatInvestmentAmount(currency, activeFilteredTotal)}',
-                style: const TextStyle(
-                  color: AppColors.accentMintLight,
+                style: TextStyle(
+                  color: g.heroAccent,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                 ),
@@ -1318,60 +1291,6 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
   }
 }
 
-class _AssetSegmentButton extends StatelessWidget {
-  const _AssetSegmentButton({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final g = context.glass;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          color: selected ? g.glassFillElevated : Colors.transparent,
-          border: selected ? Border.all(color: g.glassBorder) : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color: selected ? g.primary : g.textSecondary,
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: selected ? g.textPrimary : g.textSecondary,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _ValidityBadgeData {
   final String text;
   final Color color;
@@ -1415,29 +1334,33 @@ class _AssetRecordTile extends StatelessWidget {
     final g = context.glass;
     final isDark = theme.brightness == Brightness.dark;
     final color = AppColors.adaptiveColor(rawColor, isDark);
+    final useNavyPill = g.isMinimal && !isDark;
+    final pillFill = useNavyPill ? g.accent : g.primarySoft;
+    final pillTextFg = useNavyPill ? g.onAccent : g.primary;
+    final pillIconFg = useNavyPill ? g.heroAccent : g.primary;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 4),
       child: BouncyTap(
         onPressed: onTapCard,
         child: GlassContainer(
           borderRadius: AppRadius.lg,
           blur: 0,
           elevated: true,
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           child: Row(
             children: [
               Container(
-                width: 46,
-                height: 46,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: isDark ? 0.22 : 0.14),
-                  borderRadius: BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: color.withValues(alpha: isDark ? 0.44 : 0.22),
                   ),
                 ),
-                child: Icon(iconData, color: color, size: 22),
+                child: Icon(iconData, color: color, size: 21),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1452,48 +1375,15 @@ class _AssetRecordTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 5),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: color.withValues(alpha: isDark ? 0.2 : 0.14),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            type,
-                            style: TextStyle(
-                              color: color,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        if (dateLabel != null)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.calendar_today_rounded,
-                                size: 11,
-                                color: g.textSecondary,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                dateLabel!,
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                      ],
+                    const SizedBox(height: 3),
+                    Text(
+                      dateLabel != null ? '$type · $dateLabel' : type,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
                     ),
                     if (validityBadge != null) ...[
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 4),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 7,
@@ -1532,7 +1422,7 @@ class _AssetRecordTile extends StatelessWidget {
                       ),
                     ],
                     if (notes != null && notes!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Text(
                         notes!.trim(),
                         maxLines: 1,
@@ -1545,18 +1435,20 @@ class _AssetRecordTile extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Material(
-                color: g.primarySoft,
-                borderRadius: BorderRadius.circular(12),
+                color: pillFill,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
                 child: InkWell(
                   onTap: onTapAmount,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                   child: Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
                       border: Border.all(
-                        color: g.primary.withValues(alpha: 0.3),
+                        color: useNavyPill
+                            ? Colors.transparent
+                            : g.primary.withValues(alpha: 0.3),
                       ),
                     ),
                     child: Row(
@@ -1565,16 +1457,16 @@ class _AssetRecordTile extends StatelessWidget {
                         Text(
                           formattedAmount,
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w800,
-                            color: g.primary,
+                            color: pillTextFg,
                           ),
                         ),
                         const SizedBox(width: 5),
                         Icon(
                           Icons.calculate_outlined,
                           size: 15,
-                          color: g.primary,
+                          color: pillIconFg,
                         ),
                       ],
                     ),

@@ -23,7 +23,7 @@ class GlassBackdrop extends StatelessWidget {
             children: [
               DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: dark
+                  gradient: !g.isMinimal && dark
                       ? const RadialGradient(
                           center: Alignment(0.0, -0.78),
                           radius: 1.05,
@@ -45,30 +45,32 @@ class GlassBackdrop extends StatelessWidget {
                         ),
                 ),
               ),
-              Positioned(
-                top: -110,
-                left: -60,
-                child: _AmbientOrb(
-                  size: 290,
-                  color: g.orbPrimary.withValues(alpha: dark ? 0.28 : 0.24),
+              if (!g.isMinimal) ...[
+                Positioned(
+                  top: -110,
+                  left: -60,
+                  child: _AmbientOrb(
+                    size: 290,
+                    color: g.orbPrimary.withValues(alpha: dark ? 0.28 : 0.24),
+                  ),
                 ),
-              ),
-              Positioned(
-                top: 120,
-                right: -110,
-                child: _AmbientOrb(
-                  size: 310,
-                  color: g.orbAccent.withValues(alpha: dark ? 0.12 : 0.14),
+                Positioned(
+                  top: 120,
+                  right: -110,
+                  child: _AmbientOrb(
+                    size: 310,
+                    color: g.orbAccent.withValues(alpha: dark ? 0.12 : 0.14),
+                  ),
                 ),
-              ),
-              Positioned(
-                bottom: -120,
-                left: 20,
-                child: _AmbientOrb(
-                  size: 290,
-                  color: g.orbSecondary.withValues(alpha: dark ? 0.22 : 0.18),
+                Positioned(
+                  bottom: -120,
+                  left: 20,
+                  child: _AmbientOrb(
+                    size: 290,
+                    color: g.orbSecondary.withValues(alpha: dark ? 0.22 : 0.18),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -131,7 +133,9 @@ class GlassContainer extends StatelessWidget {
     final effectiveFill =
         fillColor ?? (elevated ? g.glassFillElevated : g.glassFill);
     final effectiveBorder = borderColor ?? g.glassBorder;
-    final useGradient = blur <= 0 && fillColor == null;
+    final useGradient = !g.isMinimal && blur <= 0 && fillColor == null;
+    final shadowBlur = g.isMinimal ? 10.0 : (blur > 0 ? 18.0 : 12.0);
+    final shadowOffset = g.isMinimal ? 3.0 : (blur > 0 ? 6.0 : 4.0);
 
     final inner = Container(
       decoration: BoxDecoration(
@@ -148,8 +152,8 @@ class GlassContainer extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: g.glassShadow,
-            blurRadius: blur > 0 ? 18 : 12,
-            offset: Offset(0, blur > 0 ? 6 : 4),
+            blurRadius: shadowBlur,
+            offset: Offset(0, shadowOffset),
           ),
         ],
       ),
@@ -171,7 +175,7 @@ class GlassContainer extends StatelessWidget {
       ),
     );
 
-    if (blur <= 0) return inner;
+    if (blur <= 0 || g.isMinimal) return inner;
 
     return ClipRRect(
       borderRadius: radius,

@@ -176,51 +176,6 @@ class EntriesScreenState extends State<EntriesScreen>
                   ),
                 ),
 
-                // ─── Compact Stats Glass Strip ───
-                if (!_isSearching)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      0,
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                    ),
-                    child: GlassContainer(
-                      borderRadius: AppRadius.lg,
-                      blur: 0,
-                      elevated: true,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: AppSpacing.md,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _StatBox(
-                              label: 'Est. Yearly',
-                              value: currency.compact(yearlyEst),
-                            ),
-                          ),
-                          Container(width: 1, height: 28, color: g.border),
-                          Expanded(
-                            child: _StatBox(
-                              label: 'Next 3 Months',
-                              value: currency.compact(
-                                  entryProvider.estimatedNext3MonthsTotal),
-                            ),
-                          ),
-                          Container(width: 1, height: 28, color: g.border),
-                          Expanded(
-                            child: _StatBox(
-                              label: 'Monthly Avg',
-                              value: currency.compact(yearlyEst / 12),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
                 // ─── Segmented Frosted Tabs ───
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -262,14 +217,18 @@ class EntriesScreenState extends State<EntriesScreen>
                       _buildEntryList(
                         entryProvider.upcomingEntries,
                         entryProvider,
+                        currency,
                         theme,
                         wide: wide,
+                        yearlyEst: yearlyEst,
                       ),
                       _buildEntryList(
                         entryProvider.receivedEntries,
                         entryProvider,
+                        currency,
                         theme,
                         wide: wide,
+                        yearlyEst: yearlyEst,
                       ),
                     ],
                   ),
@@ -285,8 +244,10 @@ class EntriesScreenState extends State<EntriesScreen>
   Widget _buildEntryList(
     List<EntryModel> entries,
     EntryProvider provider,
+    CurrencyProvider currency,
     ThemeData theme, {
     required bool wide,
+    required double yearlyEst,
   }) {
     final g = context.glass;
     if (entries.isEmpty) {
@@ -314,6 +275,14 @@ class EntriesScreenState extends State<EntriesScreen>
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (provider.filterType != null) ...[
+                  const SizedBox(height: 12),
+                  TextButton.icon(
+                    onPressed: () => provider.setFilterType(null),
+                    icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
+                    label: Text('Clear "${provider.filterType}" filter'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -321,7 +290,6 @@ class EntriesScreenState extends State<EntriesScreen>
       );
     }
 
-    final currency = context.read<CurrencyProvider>();
     final currencyFormat = NumberFormat.currency(
       locale: currency.locale,
       symbol: currency.symbol,
@@ -334,44 +302,124 @@ class EntriesScreenState extends State<EntriesScreen>
         top: 4,
         bottom: wide
             ? AppSpacing.xl
-            : AppLayout.navBottomClearance(context, extra: 28),
+            : AppLayout.navBottomClearance(context, extra: 20),
       ),
       itemCount: entries.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Total ${entries.length} ${entries.length == 1 ? 'Entry' : 'Entries'}',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: g.textSecondary,
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!_isSearching)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    2,
+                    AppSpacing.lg,
+                    AppSpacing.sm,
                   ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: g.primarySoft,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                    border: Border.all(
-                      color: g.primary.withValues(alpha: 0.35),
+                  child: GlassContainer(
+                    borderRadius: AppRadius.lg,
+                    blur: 0,
+                    elevated: true,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _StatBox(
+                            label: 'Est. Yearly',
+                            value: currency.compact(yearlyEst),
+                          ),
+                        ),
+                        Container(width: 1, height: 24, color: g.border),
+                        Expanded(
+                          child: _StatBox(
+                            label: 'Next 3 Months',
+                            value: currency.compact(
+                                provider.estimatedNext3MonthsTotal),
+                          ),
+                        ),
+                        Container(width: 1, height: 24, color: g.border),
+                        Expanded(
+                          child: _StatBox(
+                            label: 'Monthly Avg',
+                            value: currency.compact(yearlyEst / 12),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Text(
-                    currencyFormat.format(totalAmount),
-                    style: TextStyle(
-                      color: g.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                    ),
-                  ),
                 ),
-              ],
-            ).animate().fade(duration: 280.ms),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Row(
+                  children: [
+                    if (provider.filterType != null)
+                      InkWell(
+                        onTap: () => provider.setFilterType(null),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: g.primarySoft,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                provider.filterType!,
+                                style: TextStyle(
+                                  color: g.primary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(Icons.close_rounded,
+                                  size: 14, color: g.primary),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Text(
+                        'List',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: g.textSecondary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: g.primarySoft,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        border: Border.all(
+                          color: g.primary.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Text(
+                        'Total ${currencyFormat.format(totalAmount)}',
+                        style: TextStyle(
+                          color: g.primary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ).animate().fade(duration: 240.ms),
+              ),
+            ],
           );
         }
 
@@ -433,11 +481,9 @@ class EntriesScreenState extends State<EntriesScreen>
           ),
           child: EntryListTile(
             entry: entry,
-            onTap: () => Navigator.push(
+            onTap: () => showEntryDetailDialog(
               context,
-              MaterialPageRoute(
-                builder: (_) => EntryDetailScreen(entryId: entry.id),
-              ),
+              entryId: entry.id,
             ),
             onMarkReceived: () {
               if (!entry.isReceived) {
@@ -534,16 +580,22 @@ class _SegmentButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = context.glass;
+    final activeBg = g.isMinimal ? g.primary : g.glassFillElevated;
+    final activeFg = g.isMinimal ? g.onPrimary : g.textPrimary;
+    final activeIconColor = g.isMinimal ? g.onPrimary : g.primary;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.pill),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.pill),
-          color: selected ? g.glassFillElevated : Colors.transparent,
-          border: selected ? Border.all(color: g.glassBorder) : null,
+          color: selected ? activeBg : Colors.transparent,
+          border: selected && !g.isMinimal
+              ? Border.all(color: g.glassBorder)
+              : null,
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -551,7 +603,7 @@ class _SegmentButton extends StatelessWidget {
             Icon(
               icon,
               size: 16,
-              color: selected ? g.primary : g.textSecondary,
+              color: selected ? activeIconColor : g.textSecondary,
             ),
             const SizedBox(width: 6),
             Flexible(
@@ -560,7 +612,7 @@ class _SegmentButton extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: selected ? g.textPrimary : g.textSecondary,
+                      color: selected ? activeFg : g.textSecondary,
                       fontWeight:
                           selected ? FontWeight.w700 : FontWeight.w500,
                     ),

@@ -15,6 +15,7 @@ import 'package:money_tracker/providers/notification_provider.dart';
 import 'package:money_tracker/providers/theme_provider.dart';
 import 'package:money_tracker/providers/update_provider.dart';
 import 'package:money_tracker/providers/wallet_provider.dart';
+import 'package:money_tracker/screens/entry_detail_screen.dart';
 import 'package:money_tracker/screens/home_shell.dart';
 import 'package:money_tracker/screens/lock_screen.dart';
 import 'package:money_tracker/services/auth_service.dart';
@@ -27,6 +28,10 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _InMemoryRepo implements DataRepository {
+  _InMemoryRepo({List<EntryModel>? entries}) : _entries = entries ?? const [];
+
+  final List<EntryModel> _entries;
+
   @override
   bool get isCloud => false;
 
@@ -42,7 +47,7 @@ class _InMemoryRepo implements DataRepository {
 
   @override
   Future<List<EntryModel>> getEntries({bool preferServer = false}) async =>
-      const [];
+      _entries;
 
   @override
   Future<void> saveEntry(EntryModel entry) async {}
@@ -229,11 +234,130 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     final navRect = tester.getRect(find.byTooltip('Dashboard'));
-    final addRect = tester.getRect(find.byTooltip('Add Entry'));
     const maxAllowedBottom = 800.0 - 48.0 - AppSpacing.md + 0.5;
-
     expect(navRect.bottom, lessThanOrEqualTo(maxAllowedBottom));
-    expect(addRect.bottom, lessThanOrEqualTo(maxAllowedBottom));
+
+    // Dashboard hides the + button; only Upcoming overview is shown.
+    expect(find.byTooltip('Add Entry'), findsNothing);
+
+    final indicatorFinder = find.byKey(const Key('nav_sliding_indicator'));
+    expect(indicatorFinder, findsOneWidget);
+    final initialIndicatorRect = tester.getRect(indicatorFinder);
+
+    // Switching to Entries slides the nav indicator right and reveals + button.
+    await tester.tap(find.byTooltip('Entries'));
+    await tester.pumpAndSettle();
+
+    final movedIndicatorRect = tester.getRect(indicatorFinder);
+    expect(movedIndicatorRect.left, greaterThan(initialIndicatorRect.left));
+
+    final addFinder = find.byTooltip('Add Entry');
+    expect(addFinder, findsOneWidget);
+    expect(tester.getRect(addFinder).bottom, lessThanOrEqualTo(maxAllowedBottom));
+  });
+
+  test('ThemeProvider persists user AppThemeStyle choice across launches',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final first = ThemeProvider();
+    addTearDown(first.dispose);
+    await first.init();
+    expect(first.themeStyle, AppThemeStyle.nordicMinimal);
+
+    await first.setThemeStyle(AppThemeStyle.forestGlass);
+    expect(first.themeStyle, AppThemeStyle.forestGlass);
+
+    final second = ThemeProvider();
+    addTearDown(second.dispose);
+    await second.init();
+    expect(second.themeStyle, AppThemeStyle.forestGlass);
+
+    await second.setThemeStyle(AppThemeStyle.nordicMinimal);
+    final third = ThemeProvider();
+    addTearDown(third.dispose);
+    await third.init();
+    expect(third.themeStyle, AppThemeStyle.nordicMinimal);
+  });
+
+  testWidgets(
+      'showEntryDetailDialog opens compact AlertDialog without Priority and shows actions',
+      (tester) async {
+    final sampleEntry = EntryModel(
+      id: 'test-entry-1',
+      title: 'FD Interest',
+      amount: 15000,
+      expectedDate: DateTime(2026, 12, 20),
+      type: 'FD',
+      priority: 3,
+      notes: 'Quarterly payout',
+    );
+
+    late EntryProvider entryProvider;
+    late CurrencyProvider currencyProvider;
+
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _InMemoryRepo(entries: [sampleEntry]);
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      entryProvider = EntryProvider();
+      currencyProvider = CurrencyProvider();
+      await entryProvider.loadAll();
+      await currencyProvider.init();
+    });
+
+    addTearDown(() {
+      entryProvider.dispose();
+      currencyProvider.dispose();
+    });
+
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<EntryProvider>.value(value: entryProvider),
+          ChangeNotifierProvider<CurrencyProvider>.value(
+            value: currencyProvider,
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.themeFor(
+            style: AppThemeStyle.nordicMinimal,
+            isDark: false,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: ElevatedButton(
+                  onPressed: () => showEntryDetailDialog(
+                    ctx,
+                    entryId: sampleEntry.id,
+                  ),
+                  child: const Text('Open Detail'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Detail'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('entry_detail_dialog')), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('FD Interest'), findsOneWidget);
+    expect(find.text('Mark as Received'), findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+    expect(find.text('Priority'), findsNothing);
+    expect(find.text('High'), findsNothing);
   });
 
   testWidgets(
