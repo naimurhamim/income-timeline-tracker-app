@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:money_tracker/data/data_repository.dart';
 import 'package:money_tracker/models/category.dart';
 import 'package:money_tracker/models/entry.dart';
@@ -21,10 +23,12 @@ import 'package:money_tracker/screens/home_shell.dart';
 import 'package:money_tracker/screens/lock_screen.dart';
 import 'package:money_tracker/services/auth_service.dart';
 import 'package:money_tracker/services/cloud_backup_service.dart';
+import 'package:money_tracker/services/update_service.dart';
 import 'package:money_tracker/theme/app_theme.dart';
 import 'package:money_tracker/theme/glass_tokens.dart';
 import 'package:money_tracker/widgets/app_toast.dart';
 import 'package:money_tracker/widgets/calculator_keyboard.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -469,6 +473,7 @@ void main() {
 
   testWidgets(
       'DashboardScreen Upcoming overview shows up to 20 entries and only shows View all above 20',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
       (tester) async {
     Future<void> pumpDashboardWithCount(int count) async {
       final entries = List<EntryModel>.generate(
@@ -508,6 +513,7 @@ void main() {
         await investmentProvider.loadInvestments();
         await walletProvider.loadWallets();
         await currencyProvider.init();
+        await Future<void>.delayed(const Duration(milliseconds: 80));
       });
 
       addTearDown(() {
@@ -569,5 +575,206 @@ void main() {
     expect(find.text('Upcoming Item 20'), findsOneWidget);
     expect(find.text('Upcoming Item 21'), findsNothing);
     expect(find.text('View all 21 upcoming'), findsOneWidget);
+  });
+
+  testWidgets(
+      'DashboardScreen shows warning icon for overdue preview rows and reveals Overdue tooltip on tap',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (tester) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final entries = [
+      EntryModel(
+        id: 'ov-1',
+        title: 'Overdue Oldest',
+        amount: 5000,
+        expectedDate: today.subtract(const Duration(days: 4)),
+        type: 'Salary',
+      ),
+      EntryModel(
+        id: 'ov-2',
+        title: 'Overdue Second',
+        amount: 2500,
+        expectedDate: today.subtract(const Duration(days: 2)),
+        type: 'Rent',
+      ),
+      EntryModel(
+        id: 'fut-1',
+        title: 'Upcoming Future',
+        amount: 3000,
+        expectedDate: today.add(const Duration(days: 5)),
+        type: 'FD',
+      ),
+    ];
+
+    late EntryProvider entryProvider;
+    late InvestmentProvider investmentProvider;
+    late WalletProvider walletProvider;
+    late CurrencyProvider currencyProvider;
+    late NotificationProvider notifProvider;
+    late AccountProvider accountProvider;
+    late UpdateProvider updateProvider;
+
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _InMemoryRepo(entries: entries);
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      entryProvider = EntryProvider();
+      investmentProvider = InvestmentProvider();
+      walletProvider = WalletProvider();
+      currencyProvider = CurrencyProvider();
+      notifProvider = NotificationProvider();
+      accountProvider = AccountProvider(service: CloudBackupService.disabled());
+      updateProvider = UpdateProvider(currentVersionOverride: '3.1.3');
+
+      await entryProvider.loadAll();
+      await investmentProvider.loadInvestments();
+      await walletProvider.loadWallets();
+      await currencyProvider.init();
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+    });
+
+    addTearDown(() {
+      entryProvider.dispose();
+      investmentProvider.dispose();
+      walletProvider.dispose();
+      currencyProvider.dispose();
+      notifProvider.dispose();
+      accountProvider.dispose();
+      updateProvider.dispose();
+    });
+
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<EntryProvider>.value(value: entryProvider),
+          ChangeNotifierProvider<InvestmentProvider>.value(
+            value: investmentProvider,
+          ),
+          ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+          ChangeNotifierProvider<CurrencyProvider>.value(
+            value: currencyProvider,
+          ),
+          ChangeNotifierProvider<NotificationProvider>.value(
+            value: notifProvider,
+          ),
+          ChangeNotifierProvider<AccountProvider>.value(
+            value: accountProvider,
+          ),
+          ChangeNotifierProvider<UpdateProvider>.value(value: updateProvider),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const DashboardScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final warningFinder = find.byKey(const ValueKey('overdue_warning_ov-2'));
+    expect(warningFinder, findsOneWidget);
+    expect(find.byKey(const ValueKey('overdue_warning_fut-1')), findsNothing);
+
+    await tester.tap(warningFinder);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.textContaining('Overdue'), findsWidgets);
+    expect(find.text('Overdue · 2d late'), findsOneWidget);
+    expect(find.byKey(const Key('entry_detail_dialog')), findsNothing);
+
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets(
+      'UpdateService renders compact Check for Updates popups for up-to-date and update-available states',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    PackageInfo.setMockInitialValues(
+      appName: 'H-AssetFlow',
+      packageName: 'com.naim.money_tracker',
+      version: '3.1.3',
+      buildNumber: '13',
+      buildSignature: '',
+    );
+
+    final upToDateClient = MockClient(
+      (_) async => http.Response('{"message":"Not Found"}', 404),
+    );
+
+    const sampleInfo = AppUpdateInfo(
+      currentVersion: '3.1.3',
+      latestVersion: '3.2.0',
+      downloadUrl: 'https://example.com/app.apk',
+      releasePageUrl: 'https://github.com/naimurhamim/income-timeline-tracker-app/releases/latest',
+      notes: '- Cleaner dialogs\n- Bug fixes',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ElevatedButton(
+                  onPressed: () => UpdateService.checkForUpdate(
+                    ctx,
+                    client: upToDateClient,
+                  ),
+                  child: const Text('Check 404'),
+                ),
+                ElevatedButton(
+                  onPressed: () => UpdateService.showUpdateAvailableDialog(
+                    ctx,
+                    sampleInfo,
+                  ),
+                  child: const Text('Show Update'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Check 404'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pumpAndSettle();
+
+    final upToDateDialog = find.byKey(const Key('update_up_to_date_dialog'));
+    expect(upToDateDialog, findsOneWidget);
+    expect(find.text('Up to date'), findsOneWidget);
+    final upToDateCard = find
+        .descendant(of: upToDateDialog, matching: find.byType(Material))
+        .first;
+    expect(tester.getRect(upToDateCard).height, lessThan(180));
+
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Show Update'));
+    await tester.pumpAndSettle();
+
+    final availableDialog = find.byKey(const Key('update_available_dialog'));
+    expect(availableDialog, findsOneWidget);
+    expect(find.text('Update Available'), findsOneWidget);
+    expect(find.text('v3.1.3'), findsOneWidget);
+    expect(find.text('v3.2.0'), findsOneWidget);
+    expect(find.text('Update'), findsOneWidget);
   });
 }

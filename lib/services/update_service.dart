@@ -302,12 +302,16 @@ class UpdateService {
     ValueChanged<AppUpdateInfo>? onUpdateFound,
   }) async {
     final g = context.glass;
+    final textTheme = Theme.of(context).textTheme;
 
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
         backgroundColor: g.surface,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 56, vertical: 24),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
@@ -315,15 +319,23 @@ class UpdateService {
         content: Row(
           children: [
             SizedBox(
-              width: 22,
-              height: 22,
+              width: 18,
+              height: 18,
               child: CircularProgressIndicator(
-                strokeWidth: 2.4,
+                strokeWidth: 2.2,
                 color: g.primary,
               ),
             ),
-            const SizedBox(width: AppSpacing.lg),
-            const Expanded(child: Text('Checking for updates...')),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Text(
+                'Checking updates...',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: g.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -554,16 +566,28 @@ class UpdateService {
     return showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
+        key: const Key('update_available_dialog'),
         backgroundColor: g.surface,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        titlePadding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+        contentPadding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(14, 2, 14, 10),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
         ),
         title: Row(
           children: [
-            Icon(Icons.system_update_rounded, color: g.primary),
+            Icon(Icons.system_update_rounded, size: 20, color: g.primary),
             const SizedBox(width: AppSpacing.sm),
-            const Expanded(child: Text('Update Available')),
+            Expanded(
+              child: Text(
+                'Update Available',
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           ],
         ),
         content: SingleChildScrollView(
@@ -573,7 +597,7 @@ class UpdateService {
             children: [
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: g.primarySoft,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -582,33 +606,46 @@ class UpdateService {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Current: v${info.currentVersion}',
-                      style: textTheme.bodySmall,
+                    Flexible(
+                      child: Text(
+                        'v${info.currentVersion}',
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodySmall,
+                      ),
                     ),
-                    Icon(Icons.arrow_forward_rounded,
-                        size: 16, color: g.textSecondary),
-                    Text(
-                      'Latest: v${info.latestVersion}',
-                      style: TextStyle(
-                        color: g.primary,
-                        fontWeight: FontWeight.w700,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 14,
+                        color: g.textSecondary,
+                      ),
+                    ),
+                    Flexible(
+                      child: Text(
+                        'v${info.latestVersion}',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: g.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               if (info.notes.trim().isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   "What's New",
-                  style: textTheme.titleSmall?.copyWith(
+                  style: textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 240),
+                  constraints: const BoxConstraints(maxHeight: 160),
                   child: SingleChildScrollView(
                     child: _ReleaseNotesView(markdown: info.notes),
                   ),
@@ -664,8 +701,12 @@ class UpdateService {
                 }
               }
             },
-            icon: const Icon(Icons.download_rounded, size: 18),
-            label: const Text('Update Now'),
+            style: FilledButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              minimumSize: const Size(0, 36),
+            ),
+            icon: const Icon(Icons.download_rounded, size: 17),
+            label: const Text('Update'),
           ),
         ],
       ),
@@ -679,43 +720,58 @@ class UpdateService {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
+        key: const Key('update_up_to_date_dialog'),
         backgroundColor: g.surface,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 44, vertical: 24),
+        contentPadding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
+        actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+        content: Row(
           children: [
-            const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.all(16),
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
-                color: g.success.withValues(alpha: 0.14),
+                color: g.isMinimal
+                    ? g.surfaceSubtle
+                    : g.success.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.check_circle_rounded,
-                  color: g.success, size: 48),
+              child: Icon(
+                Icons.check_circle_rounded,
+                color: g.isMinimal ? g.textPrimary : g.success,
+                size: 20,
+              ),
             ),
-            const SizedBox(height: 16),
-            Text(
-              "You're up to date!",
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Version $currentVersion is the latest.',
-              style: theme.textTheme.bodySmall,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Up to date',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'v$currentVersion is the latest.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
         actions: [
-          Center(
-            child: TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
           ),
         ],
       ),
@@ -728,43 +784,59 @@ class UpdateService {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
+        key: const Key('update_error_dialog'),
         backgroundColor: g.surface,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 44, vertical: 24),
+        contentPadding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
+        actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+        content: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.all(16),
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
-                color: g.danger.withValues(alpha: 0.14),
+                color: g.isMinimal
+                    ? g.surfaceSubtle
+                    : g.danger.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.wifi_off_rounded, color: g.danger, size: 48),
+              child: Icon(
+                Icons.wifi_off_rounded,
+                color: g.isMinimal ? g.textPrimary : g.danger,
+                size: 20,
+              ),
             ),
-            const SizedBox(height: 16),
-            Text(
-              'Connection Error',
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              message,
-              style: theme.textTheme.bodySmall,
-              textAlign: TextAlign.center,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Connection Error',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    message,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
         actions: [
-          Center(
-            child: TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
           ),
         ],
       ),
@@ -1075,6 +1147,10 @@ class _ApkDownloadAndInstallDialogState
           _stage != _ApkUpdateStage.installing,
       child: AlertDialog(
         backgroundColor: g.surface,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 36, vertical: 24),
+        titlePadding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+        contentPadding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
@@ -1090,6 +1166,7 @@ class _ApkDownloadAndInstallDialogState
                   Icons.security_update_good_rounded,
                 _ApkUpdateStage.error => Icons.error_outline_rounded,
               },
+              size: 20,
               color: _stage == _ApkUpdateStage.error ? g.danger : g.primary,
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -1102,6 +1179,9 @@ class _ApkDownloadAndInstallDialogState
                   _ApkUpdateStage.needsPermission => 'Allow App Installs',
                   _ApkUpdateStage.error => 'Update Failed',
                 },
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],

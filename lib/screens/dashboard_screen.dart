@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -883,6 +884,16 @@ class _UpcomingOverviewCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 10),
+                      if (item.isOverdue) ...[
+                        _OverdueWarningIcon(
+                          key: ValueKey('overdue_warning_${item.id}'),
+                          daysLate: item.daysRemaining < 0
+                              ? -item.daysRemaining
+                              : 0,
+                          g: g,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
                       Expanded(
                         child: Text(
                           item.title,
@@ -938,6 +949,77 @@ class _UpcomingOverviewCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _OverdueWarningIcon extends StatefulWidget {
+  const _OverdueWarningIcon({
+    super.key,
+    required this.daysLate,
+    required this.g,
+  });
+
+  final int daysLate;
+  final GlassTokens g;
+
+  @override
+  State<_OverdueWarningIcon> createState() => _OverdueWarningIconState();
+}
+
+class _OverdueWarningIconState extends State<_OverdueWarningIcon> {
+  final GlobalKey<TooltipState> _tooltipKey = GlobalKey<TooltipState>();
+  Timer? _dismissTimer;
+
+  @override
+  void dispose() {
+    _dismissTimer?.cancel();
+    super.dispose();
+  }
+
+  void _showTip() {
+    _dismissTimer?.cancel();
+    _tooltipKey.currentState?.ensureTooltipVisible();
+    _dismissTimer = Timer(const Duration(seconds: 2), () {
+      if (!mounted) return;
+      Tooltip.dismissAllToolTips();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.g;
+    final message =
+        widget.daysLate > 0 ? 'Overdue · ${widget.daysLate}d late' : 'Overdue';
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _showTip,
+      child: Tooltip(
+        key: _tooltipKey,
+        message: message,
+        triggerMode: TooltipTriggerMode.manual,
+        preferBelow: false,
+        verticalOffset: 14,
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: g.isMinimal ? g.primary : g.danger,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        textStyle: TextStyle(
+          color: g.isMinimal ? g.onPrimary : Colors.white,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+          child: Icon(
+            Icons.warning_amber_rounded,
+            size: 14,
+            color: g.isMinimal ? g.textPrimary : g.danger,
+          ),
+        ),
       ),
     );
   }
