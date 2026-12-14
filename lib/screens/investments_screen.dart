@@ -342,8 +342,8 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                           if (activeTotals.length >= 2) ...[
                             GlassCircleButton(
                               icon: _showAllocationChart
-                                  ? Icons.pie_chart_rounded
-                                  : Icons.pie_chart_outline_rounded,
+                                  ? Icons.bar_chart_rounded
+                                  : Icons.bar_chart_outlined,
                               iconColor: _showAllocationChart
                                   ? g.primary
                                   : g.textPrimary,

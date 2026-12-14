@@ -457,7 +457,7 @@ class DataBackupTiles extends StatelessWidget {
 
     return Row(
       children: [
-        Icon(Icons.folder_zip_outlined, size: 18, color: g.textSecondary),
+        Icon(Icons.storage_outlined, size: 18, color: g.textSecondary),
         const SizedBox(width: 8),
         Expanded(
           child: Text(

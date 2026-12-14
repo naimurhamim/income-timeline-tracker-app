@@ -447,7 +447,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       );
                                     },
                                     icon: const Icon(
-                                      Icons.notifications_active_outlined,
+                                      Icons.notifications_outlined,
                                       size: 18,
                                     ),
                                     label: const Text('Enable Notifications'),
