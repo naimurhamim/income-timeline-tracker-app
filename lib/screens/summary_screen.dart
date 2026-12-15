@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_animations.dart';
 import '../widgets/finance_charts.dart';
 import '../widgets/glass_surface.dart';
 
@@ -17,6 +19,7 @@ class SummaryScreen extends StatefulWidget {
 
 class _SummaryScreenState extends State<SummaryScreen> {
   int _selectedYear = DateTime.now().year;
+  int _yearDirection = 1;
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +101,13 @@ class _SummaryScreenState extends State<SummaryScreen> {
                           icon: Icons.chevron_left_rounded,
                           tooltip: 'Previous year',
                           size: 36,
-                          onTap: () => setState(() => _selectedYear--),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              _yearDirection = -1;
+                              _selectedYear--;
+                            });
+                          },
                         ),
                         const SizedBox(width: 8),
                         GlassContainer(
@@ -109,10 +118,31 @@ class _SummaryScreenState extends State<SummaryScreen> {
                             horizontal: 16,
                             vertical: 7,
                           ),
-                          child: Text(
-                            '$_selectedYear',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 240),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, anim) {
+                              final beginDx = _yearDirection >= 0 ? 0.35 : -0.35;
+                              return ClipRect(
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: Offset(beginDx, 0),
+                                    end: Offset.zero,
+                                  ).animate(anim),
+                                  child: FadeTransition(
+                                    opacity: anim,
+                                    child: child,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Text(
+                              '$_selectedYear',
+                              key: ValueKey(_selectedYear),
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                         ),
@@ -121,7 +151,13 @@ class _SummaryScreenState extends State<SummaryScreen> {
                           icon: Icons.chevron_right_rounded,
                           tooltip: 'Next year',
                           size: 36,
-                          onTap: () => setState(() => _selectedYear++),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              _yearDirection = 1;
+                              _selectedYear++;
+                            });
+                          },
                         ),
                       ],
                     ),
@@ -142,10 +178,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
                             _selectedYear == DateTime.now().year
                                 ? 'Est. This Year'
                                 : 'Est. $_selectedYear',
-                            currencyFormat.format(
-                              entryProvider
-                                  .getEstimatedYearlyTotal(_selectedYear),
-                            ),
+                            entryProvider.getEstimatedYearlyTotal(_selectedYear),
+                            currencyFormat,
                             Icons.schedule_rounded,
                             g.isMinimal ? g.textPrimary : AppColors.warning,
                           ),
@@ -157,9 +191,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
                             g,
                             isDark,
                             'Received',
-                            currencyFormat.format(
-                              entryProvider.getYearlyReceived(_selectedYear),
-                            ),
+                            entryProvider.getYearlyReceived(_selectedYear),
+                            currencyFormat,
                             Icons.check_circle_rounded,
                             g.isMinimal ? g.textPrimary : AppColors.success,
                           ),
@@ -191,6 +224,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                       elevated: true,
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       child: MonthlyBarChart(
+                        key: ValueKey('monthly_bar_$_selectedYear'),
                         points: chartPoints,
                         formatAmount: (v) => formatInvestmentAmountCompact(
                           currency,
@@ -246,6 +280,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                         child: Column(
                           children: [
                             CategoryDonutChart(
+                              key: ValueKey('category_donut_$_selectedYear'),
                               segments: donutSegments,
                               centerValue: currency.compact(totalByType),
                               centerLabel: '$_selectedYear',
@@ -486,7 +521,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
     GlassTokens g,
     bool isDark,
     String title,
-    String amount,
+    double amount,
+    NumberFormat currencyFormat,
     IconData icon,
     Color color,
   ) {
@@ -533,8 +569,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
           const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
-              amount,
+            child: AnimatedCurrencyText(
+              value: amount,
+              formatter: (v) => currencyFormat.format(v),
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
                 color: g.textPrimary,

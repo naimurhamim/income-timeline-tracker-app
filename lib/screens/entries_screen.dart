@@ -9,6 +9,7 @@ import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_animations.dart';
 import '../widgets/entry_list_tile.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/mark_received_dialog.dart';
@@ -96,7 +97,7 @@ class EntriesScreenState extends State<EntriesScreen>
                                   controller: _searchController,
                                   autofocus: true,
                                   decoration: const InputDecoration(
-                                    hintText: 'Search entries...',
+                                    hintText: 'Search income...',
                                     border: InputBorder.none,
                                     enabledBorder: InputBorder.none,
                                     focusedBorder: InputBorder.none,
@@ -107,7 +108,7 @@ class EntriesScreenState extends State<EntriesScreen>
                                 ),
                               )
                             : Text(
-                                'All Entries',
+                                'Income',
                                 style: theme.textTheme.headlineSmall?.copyWith(
                                   fontWeight: FontWeight.w800,
                                 ),
@@ -118,7 +119,7 @@ class EntriesScreenState extends State<EntriesScreen>
                         icon: _isSearching
                             ? Icons.close_rounded
                             : Icons.search_rounded,
-                        tooltip: _isSearching ? 'Close search' : 'Search entries',
+                        tooltip: _isSearching ? 'Close search' : 'Search income',
                         size: 42,
                         onTap: () {
                           setState(() {
@@ -176,35 +177,25 @@ class EntriesScreenState extends State<EntriesScreen>
                   ),
                 ),
 
-                // ─── Segmented Frosted Tabs ───
+                // ─── Sliding Segmented Tabs ───
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                  child: GlassContainer(
-                    borderRadius: AppRadius.pill,
-                    blur: 0,
-                    padding: const EdgeInsets.all(4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _SegmentButton(
-                            label:
-                                'Upcoming (${entryProvider.upcomingEntries.length})',
-                            icon: Icons.schedule_rounded,
-                            selected: _tabController.index == 0,
-                            onTap: () => switchToTab(0),
-                          ),
-                        ),
-                        Expanded(
-                          child: _SegmentButton(
-                            label:
-                                'Received (${entryProvider.receivedEntries.length})',
-                            icon: Icons.check_circle_rounded,
-                            selected: _tabController.index == 1,
-                            onTap: () => switchToTab(1),
-                          ),
-                        ),
-                      ],
-                    ),
+                  child: SlidingSegmentedPill(
+                    indicatorKey: const Key('entries_segment_indicator'),
+                    selectedIndex: _tabController.index,
+                    onSelected: switchToTab,
+                    items: [
+                      (
+                        label:
+                            'Upcoming (${entryProvider.upcomingEntries.length})',
+                        icon: Icons.schedule_rounded,
+                      ),
+                      (
+                        label:
+                            'Received (${entryProvider.receivedEntries.length})',
+                        icon: Icons.check_circle_rounded,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -270,7 +261,7 @@ class EntriesScreenState extends State<EntriesScreen>
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'No entries found',
+                  'No income records found',
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: g.textSecondary,
                     fontWeight: FontWeight.w600,
@@ -573,67 +564,6 @@ class _StatBox extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _SegmentButton extends StatelessWidget {
-  const _SegmentButton({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final g = context.glass;
-    final activeBg = g.isMinimal ? g.primary : g.glassFillElevated;
-    final activeFg = g.isMinimal ? g.onPrimary : g.textPrimary;
-    final activeIconColor = g.isMinimal ? g.onPrimary : g.primary;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          color: selected ? activeBg : Colors.transparent,
-          border: selected && !g.isMinimal
-              ? Border.all(color: g.glassBorder)
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color: selected ? activeIconColor : g.textSecondary,
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: selected ? activeFg : g.textSecondary,
-                      fontWeight:
-                          selected ? FontWeight.w700 : FontWeight.w500,
-                    ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

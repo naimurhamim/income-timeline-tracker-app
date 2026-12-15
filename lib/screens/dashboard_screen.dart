@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +16,7 @@ import '../providers/update_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_animations.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/mark_received_dialog.dart';
 import 'add_investment_screen.dart';
@@ -157,24 +159,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                       child: _DashboardHeroCard(
                         isDark: isDark,
-                        totalAssetsLabel: formatInvestmentAmount(
-                          currency,
-                          investmentProvider.totalInvested +
-                              walletProvider.totalCashBalance,
-                        ),
+                        currency: currency,
+                        totalAssetsValue: investmentProvider.totalInvested +
+                            walletProvider.totalCashBalance,
                         splitBreakdownLabel:
                             'Invested: ${formatInvestmentAmount(currency, investmentProvider.totalInvested)} · Cash: ${formatInvestmentAmount(currency, walletProvider.totalCashBalance)}',
                         assetCount:
                             investmentProvider.allInvestments.length +
                                 walletProvider.allWallets.length,
-                        thisMonthRemainingLabel: formatInvestmentAmount(
-                          currency,
-                          monthRemaining,
-                        ),
-                        thisMonthReceivedLabel: formatInvestmentAmount(
-                          currency,
-                          monthReceived,
-                        ),
+                        thisMonthRemainingValue: monthRemaining,
+                        thisMonthReceivedValue: monthReceived,
                         monthProgress: monthProgress,
                         monthTotal: monthTotal,
                         pastOverdueCount: pastOverdueCount,
@@ -246,11 +240,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
 class _DashboardHeroCard extends StatelessWidget {
   const _DashboardHeroCard({
     required this.isDark,
-    required this.totalAssetsLabel,
+    required this.currency,
+    required this.totalAssetsValue,
     required this.splitBreakdownLabel,
     required this.assetCount,
-    required this.thisMonthRemainingLabel,
-    required this.thisMonthReceivedLabel,
+    required this.thisMonthRemainingValue,
+    required this.thisMonthReceivedValue,
     required this.monthProgress,
     required this.monthTotal,
     required this.pastOverdueCount,
@@ -261,11 +256,12 @@ class _DashboardHeroCard extends StatelessWidget {
   });
 
   final bool isDark;
-  final String totalAssetsLabel;
+  final CurrencyProvider currency;
+  final double totalAssetsValue;
   final String splitBreakdownLabel;
   final int assetCount;
-  final String thisMonthRemainingLabel;
-  final String thisMonthReceivedLabel;
+  final double thisMonthRemainingValue;
+  final double thisMonthReceivedValue;
   final double monthProgress;
   final double monthTotal;
   final int pastOverdueCount;
@@ -277,7 +273,6 @@ class _DashboardHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = context.glass;
-    final pct = (monthProgress * 100).round();
 
     return Container(
       decoration: BoxDecoration(
@@ -365,8 +360,9 @@ class _DashboardHeroCard extends StatelessWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: Text(
-                        totalAssetsLabel,
+                      child: AnimatedCurrencyText(
+                        value: totalAssetsValue,
+                        formatter: (v) => formatInvestmentAmount(currency, v),
                         style: Theme.of(context)
                             .textTheme
                             .displayLarge
@@ -401,7 +397,8 @@ class _DashboardHeroCard extends StatelessWidget {
                 child: _HeroInnerMetricCard(
                   icon: Icons.south_west_rounded,
                   label: 'This Month',
-                  value: thisMonthRemainingLabel,
+                  amount: thisMonthRemainingValue,
+                  formatter: (v) => formatInvestmentAmount(currency, v),
                   onTap: onUpcomingTap,
                 ),
               ),
@@ -410,7 +407,8 @@ class _DashboardHeroCard extends StatelessWidget {
                 child: _HeroInnerMetricCard(
                   icon: Icons.check_rounded,
                   label: 'Received',
-                  value: thisMonthReceivedLabel,
+                  amount: thisMonthReceivedValue,
+                  formatter: (v) => formatInvestmentAmount(currency, v),
                   onTap: onReceivedTap,
                 ),
               ),
@@ -419,46 +417,62 @@ class _DashboardHeroCard extends StatelessWidget {
           const SizedBox(height: 12),
 
           // Merged slim monthly cashflow progress bar + % pill badge
-          Row(
-            children: [
-              Text(
-                monthTotal > 0
-                    ? 'Collected this month'
-                    : 'No payouts this month',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: g.heroSubFg,
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: g.heroAccent,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Text(
-                  '$pct%',
-                  style: TextStyle(
-                    color: g.isMinimal
-                        ? const Color(0xFF0A0A0B)
-                        : const Color(0xFF06160C),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: monthProgress.clamp(0.0, 1.0)),
+            duration: const Duration(milliseconds: 620),
+            curve: Curves.easeOutCubic,
+            builder: (context, animatedProgress, _) {
+              final pct = (animatedProgress * 100).round();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        monthTotal > 0
+                            ? 'Collected this month'
+                            : 'No payouts this month',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: g.heroSubFg,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: g.heroAccent,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                        ),
+                        child: Text(
+                          '$pct%',
+                          style: TextStyle(
+                            color: g.isMinimal
+                                ? const Color(0xFF0A0A0B)
+                                : const Color(0xFF06160C),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: LinearProgressIndicator(
-              value: monthProgress,
-              minHeight: 6,
-              backgroundColor: g.heroPillBg,
-              color: g.heroAccent,
-            ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    child: LinearProgressIndicator(
+                      value: animatedProgress,
+                      minHeight: 6,
+                      backgroundColor: g.heroPillBg,
+                      color: g.heroAccent,
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           if (pastOverdueCount > 0 && pastOverdueLabel != null) ...[
             const SizedBox(height: 10),
@@ -522,13 +536,15 @@ class _HeroInnerMetricCard extends StatelessWidget {
   const _HeroInnerMetricCard({
     required this.icon,
     required this.label,
-    required this.value,
+    required this.amount,
+    required this.formatter,
     this.onTap,
   });
 
   final IconData icon;
   final String label;
-  final String value;
+  final double amount;
+  final String Function(double) formatter;
   final VoidCallback? onTap;
 
   @override
@@ -576,8 +592,9 @@ class _HeroInnerMetricCard extends StatelessWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: Text(
-                        value,
+                      child: AnimatedCurrencyText(
+                        value: amount,
+                        formatter: formatter,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,
@@ -654,7 +671,7 @@ class _UpcomingOverviewCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Schedule income payouts from Entries.',
+                    'Schedule payouts from Income.',
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
@@ -663,7 +680,7 @@ class _UpcomingOverviewCard extends StatelessWidget {
             const SizedBox(width: 8),
             TextButton(
               onPressed: onSeeAll,
-              child: const Text('Open Entries →'),
+              child: const Text('Open Income →'),
             ),
           ],
         ),
@@ -740,11 +757,14 @@ class _UpcomingOverviewCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               FilledButton.tonalIcon(
-                onPressed: () => showMarkReceivedDialog(
-                  context,
-                  provider: entryProvider,
-                  entry: next,
-                ),
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  showMarkReceivedDialog(
+                    context,
+                    provider: entryProvider,
+                    entry: next,
+                  );
+                },
                 style: FilledButton.styleFrom(
                   backgroundColor: g.primarySoft,
                   foregroundColor: g.primary,
@@ -855,68 +875,78 @@ class _UpcomingOverviewCard extends StatelessWidget {
             const SizedBox(height: 12),
             Divider(height: 1, color: g.border),
             const SizedBox(height: 8),
-            for (final item in previewRest)
-              InkWell(
-                onTap: () => onTapEntry(item),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 52,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
+            for (var i = 0; i < previewRest.length; i++)
+              () {
+                final item = previewRest[i];
+                return InkWell(
+                  onTap: () => onTapEntry(item),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 52,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: g.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            DateFormat('dd MMM').format(item.expectedDate),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: g.textSecondary,
+                            ),
+                          ),
                         ),
-                        decoration: BoxDecoration(
-                          color: g.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(6),
+                        const SizedBox(width: 10),
+                        if (item.isOverdue) ...[
+                          _OverdueWarningIcon(
+                            key: ValueKey('overdue_warning_${item.id}'),
+                            daysLate: item.daysRemaining < 0
+                                ? -item.daysRemaining
+                                : 0,
+                            g: g,
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: g.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
-                        child: Text(
-                          DateFormat('dd MMM').format(item.expectedDate),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 10.5,
+                        const SizedBox(width: 8),
+                        Text(
+                          currencyFormat.format(item.amount),
+                          style: theme.textTheme.labelLarge?.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: g.textSecondary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      if (item.isOverdue) ...[
-                        _OverdueWarningIcon(
-                          key: ValueKey('overdue_warning_${item.id}'),
-                          daysLate: item.daysRemaining < 0
-                              ? -item.daysRemaining
-                              : 0,
-                          g: g,
-                        ),
-                        const SizedBox(width: 4),
-                      ],
-                      Expanded(
-                        child: Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
                             color: g.textPrimary,
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        currencyFormat.format(item.amount),
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: g.textPrimary,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ),
+                )
+                    .animate(delay: (i.clamp(0, 7) * 28).ms)
+                    .fade(duration: 240.ms)
+                    .slideY(
+                      begin: 0.08,
+                      end: 0,
+                      curve: Curves.easeOutCubic,
+                    );
+              }(),
           ],
 
           if (upcomingAll.length > 20) ...[

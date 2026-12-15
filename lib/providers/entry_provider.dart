@@ -49,6 +49,12 @@ class EntryProvider extends ChangeNotifier {
   /// All upcoming entries ignoring search and filter.
   List<EntryModel> get allUpcoming => _allUpcoming;
 
+  /// All received entries ignoring search and filter.
+  List<EntryModel> get allReceived => _allReceived;
+
+  /// Every entry ignoring search and filter.
+  List<EntryModel> get allEntries => List.unmodifiable(_all);
+
   double get estimatedNext3MonthsTotal =>
       estimatedNext3MonthsTotalFor(DateTime.now());
 

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme/glass_tokens.dart';
+import 'bouncy_tap.dart';
 import 'glass_surface.dart';
 
 /// Minimal top navigation bar for receipt-style add/edit screens.
@@ -278,6 +280,7 @@ class ReceiptChoiceChip extends StatelessWidget {
   final Color? accentColor;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   const ReceiptChoiceChip({
     super.key,
@@ -288,6 +291,7 @@ class ReceiptChoiceChip extends StatelessWidget {
     this.accentColor,
     required this.selected,
     required this.onTap,
+    this.onLongPress,
   });
 
   @override
@@ -306,7 +310,11 @@ class ReceiptChoiceChip extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         key: chipKey,
-        onTap: onTap,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(AppRadius.pill),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
@@ -615,33 +623,41 @@ class ReceiptPrimaryButton extends StatelessWidget {
         AppSpacing.lg,
         AppSpacing.md,
       ),
-      child: SizedBox(
-        width: double.infinity,
-        height: 54,
-        child: ElevatedButton(
-          onPressed: onPressed,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: g.primary,
-            foregroundColor: g.onPrimary,
-            elevation: 0,
-            shape: const StadiumBorder(),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 19),
-                const SizedBox(width: 8),
-              ],
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+      child: BouncyTap(
+        scaleDown: 0.98,
+        child: SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: ElevatedButton(
+            onPressed: onPressed == null
+                ? null
+                : () {
+                    HapticFeedback.lightImpact();
+                    onPressed!();
+                  },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: g.primary,
+              foregroundColor: g.onPrimary,
+              elevation: 0,
+              shape: const StadiumBorder(),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 19),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

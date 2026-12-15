@@ -6,6 +6,7 @@ import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/mark_received_dialog.dart';
@@ -17,7 +18,7 @@ Future<void> showEntryDetailDialog(
   BuildContext context, {
   required String entryId,
 }) {
-  return showDialog<void>(
+  return showAppAnimatedDialog<void>(
     context: context,
     builder: (dialogCtx) => _EntryDetailDialog(entryId: entryId),
   );
@@ -361,7 +362,7 @@ class _EntryDetailDialog extends StatelessWidget {
   ) async {
     final g = dialogContext.glass;
     final rootOverlay = Overlay.maybeOf(dialogContext, rootOverlay: true);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppAnimatedDialog<bool>(
       context: dialogContext,
       builder: (ctx) => AlertDialog(
         backgroundColor: g.surface,
@@ -791,7 +792,7 @@ class EntryDetailScreen extends StatelessWidget {
 
   void _confirmDelete(BuildContext context, EntryModel entry) {
     final g = context.glass;
-    showDialog<void>(
+    showAppAnimatedDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: g.surface,

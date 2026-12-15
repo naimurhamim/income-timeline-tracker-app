@@ -15,7 +15,10 @@ import '../services/notification_service.dart';
 import '../services/update_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_animations.dart';
+import '../widgets/bouncy_tap.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/global_quick_search.dart';
 import '../widgets/slide_indexed_stack.dart';
 
 class HomeShell extends StatefulWidget {
@@ -38,6 +41,8 @@ class _HomeShellState extends State<HomeShell> {
       GlobalKey<EntriesScreenState>();
   final GlobalKey<InvestmentsScreenState> _assetsKey =
       GlobalKey<InvestmentsScreenState>();
+  final GlobalKey _dockActionKey = GlobalKey();
+  final GlobalKey _wideFabKey = GlobalKey();
 
   @override
   void initState() {
@@ -132,20 +137,63 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
-  void _openAddAction() {
+  void _openDockAction({required GlobalKey originKey}) {
+    final g = context.glass;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bubbleFill = g.isMinimal
+        ? g.primary
+        : (dark ? AppColors.accentMintLight : g.surface);
+    final bubbleFg = g.isMinimal
+        ? g.onPrimary
+        : (dark ? const Color(0xFF06160C) : g.primary);
+    final originRect = rectFromKey(originKey);
+
+    if (_currentIndex == 0) {
+      Navigator.push(
+        context,
+        BubbleRevealPageRoute<void>(
+          originRect: originRect,
+          bubbleColor: bubbleFill,
+          originIcon: Icons.search_rounded,
+          originIconColor: bubbleFg,
+          originIconEndTurns: 0.125,
+          builder: (_) => const GlobalQuickSearchScreen(),
+        ),
+      );
+      return;
+    }
+
     if (_currentIndex == 2) {
       final assetsState = _assetsKey.currentState;
       if (assetsState != null) {
-        assetsState.openAddForCurrentTab();
+        assetsState.openAddForCurrentTab(
+          originRect: originRect,
+          bubbleColor: bubbleFill,
+          originIconColor: bubbleFg,
+        );
         return;
       }
+      Navigator.push(
+        context,
+        BubbleRevealPageRoute<void>(
+          originRect: originRect,
+          bubbleColor: bubbleFill,
+          originIcon: Icons.add_rounded,
+          originIconColor: bubbleFg,
+          builder: (_) => const AddInvestmentScreen(),
+        ),
+      );
+      return;
     }
+
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => _currentIndex == 2
-            ? const AddInvestmentScreen()
-            : const AddEntryScreen(),
+      BubbleRevealPageRoute<void>(
+        originRect: originRect,
+        bubbleColor: bubbleFill,
+        originIcon: Icons.add_rounded,
+        originIconColor: bubbleFg,
+        builder: (_) => const AddEntryScreen(),
       ),
     );
   }
@@ -320,7 +368,7 @@ class _HomeShellState extends State<HomeShell> {
                     const NavigationRailDestination(
                       icon: Icon(Icons.list_alt_outlined),
                       selectedIcon: Icon(Icons.list_alt_rounded),
-                      label: Text('Entries'),
+                      label: Text('Income'),
                     ),
                     const NavigationRailDestination(
                       icon: Icon(Icons.account_balance_wallet_outlined),
@@ -350,10 +398,19 @@ class _HomeShellState extends State<HomeShell> {
             ],
           ),
         ),
-        floatingActionButton: (_currentIndex == 1 || _currentIndex == 2)
+        floatingActionButton: (_currentIndex == 0 ||
+                _currentIndex == 1 ||
+                _currentIndex == 2)
             ? FloatingActionButton(
-                onPressed: _openAddAction,
-                child: const Icon(Icons.add_rounded, size: 28),
+                key: _wideFabKey,
+                tooltip: _currentIndex == 0
+                    ? 'Quick Search'
+                    : (_currentIndex == 2 ? 'Add Asset' : 'Add Income'),
+                onPressed: () => _openDockAction(originKey: _wideFabKey),
+                child: Icon(
+                  _currentIndex == 0 ? Icons.search_rounded : Icons.add_rounded,
+                  size: 26,
+                ),
               )
             : null,
       );
@@ -392,16 +449,26 @@ class _HomeShellState extends State<HomeShell> {
                           AnimatedSize(
                             duration: const Duration(milliseconds: 220),
                             curve: Curves.easeOutCubic,
-                            child: (_currentIndex == 1 || _currentIndex == 2)
+                            child: (_currentIndex == 0 ||
+                                    _currentIndex == 1 ||
+                                    _currentIndex == 2)
                                 ? Padding(
                                     padding: const EdgeInsets.only(
                                       left: AppSpacing.sm,
                                     ),
-                                    child: _InlineAddActionButton(
-                                      tooltip: _currentIndex == 2
-                                          ? 'Add Asset'
-                                          : 'Add Entry',
-                                      onTap: _openAddAction,
+                                    child: _InlineDockActionButton(
+                                      circleKey: _dockActionKey,
+                                      icon: _currentIndex == 0
+                                          ? Icons.search_rounded
+                                          : Icons.add_rounded,
+                                      tooltip: _currentIndex == 0
+                                          ? 'Quick Search'
+                                          : (_currentIndex == 2
+                                              ? 'Add Asset'
+                                              : 'Add Income'),
+                                      onTap: () => _openDockAction(
+                                        originKey: _dockActionKey,
+                                      ),
                                     ),
                                   )
                                 : const SizedBox.shrink(),
@@ -420,12 +487,16 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-class _InlineAddActionButton extends StatelessWidget {
-  const _InlineAddActionButton({
+class _InlineDockActionButton extends StatelessWidget {
+  const _InlineDockActionButton({
+    required this.circleKey,
+    required this.icon,
     required this.tooltip,
     required this.onTap,
   });
 
+  final GlobalKey circleKey;
+  final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
 
@@ -442,38 +513,51 @@ class _InlineAddActionButton extends StatelessWidget {
 
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: fill,
-              border: Border.all(
-                color: g.isMinimal
-                    ? Colors.white.withValues(alpha: 0.24)
-                    : (dark
-                        ? Colors.white.withValues(alpha: 0.28)
-                        : g.primary.withValues(alpha: 0.24)),
-                width: 1.3,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: g.isMinimal
-                      ? g.glassShadow
-                      : (dark
-                          ? AppColors.accentMintLight.withValues(alpha: 0.28)
-                          : g.glassShadow),
-                  blurRadius: 14,
-                  offset: const Offset(0, 5),
-                ),
-              ],
+      child: BouncyTap(
+        enableHaptic: true,
+        scaleDown: 0.90,
+        onPressed: onTap,
+        child: Container(
+          key: circleKey,
+          width: 50,
+          height: 50,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: fill,
+            border: Border.all(
+              color: g.isMinimal
+                  ? Colors.white.withValues(alpha: 0.24)
+                  : (dark
+                      ? Colors.white.withValues(alpha: 0.28)
+                      : g.primary.withValues(alpha: 0.24)),
+              width: 1.3,
             ),
-            child: Icon(Icons.add_rounded, color: fg, size: 24),
+            boxShadow: [
+              BoxShadow(
+                color: g.isMinimal
+                    ? g.glassShadow
+                    : (dark
+                        ? AppColors.accentMintLight.withValues(alpha: 0.28)
+                        : g.glassShadow),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutBack,
+            switchOutCurve: Curves.easeIn,
+            transitionBuilder: (child, animation) => RotationTransition(
+              turns: Tween<double>(begin: 0.85, end: 1.0).animate(animation),
+              child: ScaleTransition(scale: animation, child: child),
+            ),
+            child: Icon(
+              icon,
+              key: ValueKey(icon),
+              color: fg,
+              size: icon == Icons.search_rounded ? 22 : 24,
+            ),
           ),
         ),
       ),
@@ -551,7 +635,7 @@ class _FloatingGlassNav extends StatelessWidget {
                       child: _NavOrbButton(
                         icon: Icons.receipt_long_outlined,
                         activeIcon: Icons.receipt_long_rounded,
-                        tooltip: 'Entries',
+                        tooltip: 'Income',
                         selected: selectedIndex == 1,
                         onTap: () => onSelect(1),
                       ),
@@ -631,9 +715,10 @@ class _NavOrbButton extends StatelessWidget {
       selected: selected,
       child: Tooltip(
         message: tooltip,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: BouncyTap(
+          enableHaptic: true,
+          scaleDown: 0.90,
+          onPressed: onTap,
           child: SizedBox(
             height: 42,
             child: Center(

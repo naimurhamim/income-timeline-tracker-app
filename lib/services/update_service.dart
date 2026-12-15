@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/glass_tokens.dart';
+import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
 
 /// Metadata describing a newer GitHub release available for installation.
@@ -304,7 +305,7 @@ class UpdateService {
     final g = context.glass;
     final textTheme = Theme.of(context).textTheme;
 
-    showDialog<void>(
+    showAppAnimatedDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
@@ -563,7 +564,7 @@ class UpdateService {
     final g = context.glass;
     final textTheme = Theme.of(context).textTheme;
 
-    return showDialog<void>(
+    return showAppAnimatedDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         key: const Key('update_available_dialog'),
@@ -667,7 +668,7 @@ class UpdateService {
                   Platform.isAndroid &&
                   isDirectApkUrl(info.downloadUrl)) {
                 if (context.mounted) {
-                  await showDialog<void>(
+                  await showAppAnimatedDialog<void>(
                     context: context,
                     barrierDismissible: false,
                     builder: (_) => _ApkDownloadAndInstallDialog(info: info),
@@ -717,7 +718,7 @@ class UpdateService {
       BuildContext context, String currentVersion) {
     final g = context.glass;
     final theme = Theme.of(context);
-    showDialog<void>(
+    showAppAnimatedDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         key: const Key('update_up_to_date_dialog'),
@@ -781,7 +782,7 @@ class UpdateService {
   static void _showErrorDialog(BuildContext context, String message) {
     final g = context.glass;
     final theme = Theme.of(context);
-    showDialog<void>(
+    showAppAnimatedDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         key: const Key('update_error_dialog'),

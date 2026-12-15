@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:intl/intl.dart';
@@ -10,6 +11,7 @@ import '../providers/investment_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/bouncy_tap.dart';
 import '../widgets/calculator_keyboard.dart';
@@ -47,6 +49,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
 
   void switchToTab(int index) {
     if (index < 0 || index > 1 || _activeTab == index) return;
+    HapticFeedback.selectionClick();
     setState(() {
       _activeTab = index;
     });
@@ -64,11 +67,23 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     }
   }
 
-  void openAddForCurrentTab() {
+  void openAddForCurrentTab({
+    Rect? originRect,
+    Color? bubbleColor,
+    Color? originIconColor,
+  }) {
     if (_activeTab == 1) {
-      _openAddWalletScreen();
+      _openAddWalletScreen(
+        originRect: originRect,
+        bubbleColor: bubbleColor,
+        originIconColor: originIconColor,
+      );
     } else {
-      _openAddInvestmentScreen();
+      _openAddInvestmentScreen(
+        originRect: originRect,
+        bubbleColor: bubbleColor,
+        originIconColor: originIconColor,
+      );
     }
   }
 
@@ -155,22 +170,44 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     showAppToast(context, 'Deleted "$itemTitle"');
   }
 
-  void _openAddInvestmentScreen({InvestmentModel? edit}) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AddInvestmentScreen(editInvestment: edit),
-      ),
-    );
+  void _openAddInvestmentScreen({
+    InvestmentModel? edit,
+    Rect? originRect,
+    Color? bubbleColor,
+    Color? originIconColor,
+  }) {
+    final route = originRect != null && edit == null
+        ? BubbleRevealPageRoute<void>(
+            originRect: originRect,
+            bubbleColor: bubbleColor,
+            originIcon: Icons.add_rounded,
+            originIconColor: originIconColor,
+            builder: (_) => AddInvestmentScreen(editInvestment: edit),
+          )
+        : MaterialPageRoute<void>(
+            builder: (_) => AddInvestmentScreen(editInvestment: edit),
+          );
+    Navigator.push(context, route);
   }
 
-  void _openAddWalletScreen({WalletModel? edit}) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AddWalletScreen(editWallet: edit),
-      ),
-    );
+  void _openAddWalletScreen({
+    WalletModel? edit,
+    Rect? originRect,
+    Color? bubbleColor,
+    Color? originIconColor,
+  }) {
+    final route = originRect != null && edit == null
+        ? BubbleRevealPageRoute<void>(
+            originRect: originRect,
+            bubbleColor: bubbleColor,
+            originIcon: Icons.add_rounded,
+            originIconColor: originIconColor,
+            builder: (_) => AddWalletScreen(editWallet: edit),
+          )
+        : MaterialPageRoute<void>(
+            builder: (_) => AddWalletScreen(editWallet: edit),
+          );
+    Navigator.push(context, route);
   }
 
   void _clearActiveFilters(
@@ -384,15 +421,15 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                         AppSpacing.sm,
                       ),
                       child: _buildHeroCard(
-                        theme: theme,
-                        isDark: isDark,
-                        invProvider: invProvider,
-                        walletProvider: walletProvider,
-                        currency: currency,
-                        activeFilterLabel: activeSelectedFilter ??
-                            (activeSearchQuery.isNotEmpty ? 'Search' : null),
-                        activeFilteredTotal: activeFilteredTotal,
-                      )
+                    theme: theme,
+                    isDark: isDark,
+                    invProvider: invProvider,
+                    walletProvider: walletProvider,
+                    currency: currency,
+                    activeFilterLabel: activeSelectedFilter ??
+                        (activeSearchQuery.isNotEmpty ? 'Search' : null),
+                    activeFilteredTotal: activeFilteredTotal,
+                  )
                           .animate()
                           .fade(duration: 380.ms)
                           .slideY(
@@ -601,7 +638,13 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                     inv.copyWith(amount: newAmount, updatedAt: DateTime.now()),
                   ),
                 ),
-              ),
+              )
+                  .animate(
+                    key: ValueKey('inv_anim_${_activeTab}_${inv.id}'),
+                    delay: (index.clamp(0, 7) * 22).ms,
+                  )
+                  .fade(duration: 200.ms)
+                  .slideY(begin: 0.04, end: 0, curve: Curves.easeOutCubic),
             );
           },
           childCount: filtered.length,
@@ -738,7 +781,13 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                     ),
                   ),
                 ),
-              ),
+              )
+                  .animate(
+                    key: ValueKey('wallet_anim_${_activeTab}_${wallet.id}'),
+                    delay: (index.clamp(0, 7) * 22).ms,
+                  )
+                  .fade(duration: 200.ms)
+                  .slideY(begin: 0.04, end: 0, curve: Curves.easeOutCubic),
             );
           },
           childCount: filtered.length,
@@ -877,8 +926,9 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              formatInvestmentAmount(currency, totalAssets),
+            child: AnimatedCurrencyText(
+              value: totalAssets,
+              formatter: (v) => formatInvestmentAmount(currency, v),
               style: TextStyle(
                 color: g.heroFg,
                 fontSize: 32,
@@ -897,13 +947,18 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                   child: InkWell(
                     onTap: () => switchToTab(0),
                     borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: Container(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(AppRadius.md),
+                        color: _activeTab == 0
+                            ? g.heroAccent.withValues(alpha: 0.12)
+                            : Colors.transparent,
                         border: Border.all(
                           color: _activeTab == 0
                               ? g.heroAccent
@@ -947,11 +1002,10 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: Text(
-                              formatInvestmentAmount(
-                                currency,
-                                invProvider.totalInvested,
-                              ),
+                            child: AnimatedCurrencyText(
+                              value: invProvider.totalInvested,
+                              formatter: (v) =>
+                                  formatInvestmentAmount(currency, v),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
@@ -973,13 +1027,18 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                   child: InkWell(
                     onTap: () => switchToTab(1),
                     borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: Container(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(AppRadius.md),
+                        color: _activeTab == 1
+                            ? g.heroAccent.withValues(alpha: 0.12)
+                            : Colors.transparent,
                         border: Border.all(
                           color: _activeTab == 1
                               ? g.heroAccent
@@ -1023,11 +1082,10 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: Text(
-                              formatInvestmentAmount(
-                                currency,
-                                walletProvider.totalCashBalance,
-                              ),
+                            child: AnimatedCurrencyText(
+                              value: walletProvider.totalCashBalance,
+                              formatter: (v) =>
+                                  formatInvestmentAmount(currency, v),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,

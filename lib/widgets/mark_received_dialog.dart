@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/entry.dart';
 import '../providers/entry_provider.dart';
 import '../theme/glass_tokens.dart';
+import 'app_animations.dart';
 
 /// Prompts to mark [entry] as received, letting overdue entries choose between
 /// their original due date and today's date so backfilling stays accurate.
@@ -14,7 +16,7 @@ Future<bool> showMarkReceivedDialog(
   final g = context.glass;
 
   if (!entry.isOverdue) {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppAnimatedDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: g.surface,
@@ -39,6 +41,7 @@ Future<bool> showMarkReceivedDialog(
       ),
     );
     if (confirmed != true) return false;
+    HapticFeedback.lightImpact();
     await provider.markReceived(entry.id);
     return true;
   }
@@ -53,7 +56,7 @@ Future<bool> showMarkReceivedDialog(
   final todayLabel = DateFormat('dd MMM yyyy').format(now);
   final todayMonthLabel = DateFormat('MMM yyyy').format(now);
 
-  final pickedDate = await showDialog<DateTime?>(
+  final pickedDate = await showAppAnimatedDialog<DateTime?>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) {
@@ -115,6 +118,7 @@ Future<bool> showMarkReceivedDialog(
   );
 
   if (pickedDate == null) return false;
+  HapticFeedback.lightImpact();
   await provider.markReceived(entry.id, receivedDate: pickedDate);
   return true;
 }

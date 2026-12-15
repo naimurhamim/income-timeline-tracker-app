@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../models/category.dart';
-import '../providers/category_provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../providers/investment_provider.dart';
@@ -11,7 +9,6 @@ import '../providers/update_provider.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
-import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/account_card.dart';
 import '../widgets/app_toast.dart';
@@ -143,11 +140,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final g = context.glass;
-    final isDark = theme.brightness == Brightness.dark;
     final wide = MediaQuery.sizeOf(context).width >= AppLayout.railBreakpoint;
 
     final themeProvider = context.watch<ThemeProvider>();
-    final categoryProvider = context.watch<CategoryProvider>();
     final entryProvider = context.read<EntryProvider>();
     final authService = context.watch<AuthService>();
     final currencyProvider = context.watch<CurrencyProvider>();
@@ -563,98 +558,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                         ),
-                        const Divider(height: 1),
-
-                        // 5. Categories (flat rows)
-                        _AccordionSection(
-                          icon: Icons.category_outlined,
-                          title: 'Categories',
-                          subtitle:
-                              '${categoryProvider.categories.length} entry categories configured',
-                          expanded: _expandedSection == 'categories',
-                          onToggle: () => _toggleSection('categories'),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.md,
-                              0,
-                              AppSpacing.md,
-                              AppSpacing.md,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (var i = 0;
-                                    i < categoryProvider.categories.length;
-                                    i++) ...[
-                                  () {
-                                    final cat = categoryProvider.categories[i];
-                                    final rawColor = Color(
-                                      int.parse(cat.color.replaceFirst('#', '0xFF')),
-                                    );
-                                    final catColor = AppColors.adaptiveColor(
-                                      rawColor,
-                                      isDark,
-                                    );
-                                    return ListTile(
-                                      dense: true,
-                                      contentPadding: EdgeInsets.zero,
-                                      leading: Container(
-                                        width: 34,
-                                        height: 34,
-                                        decoration: BoxDecoration(
-                                          color: g.isMinimal
-                                              ? g.surfaceSubtle
-                                              : catColor.withValues(
-                                                  alpha: isDark ? 0.22 : 0.14,
-                                                ),
-                                          borderRadius:
-                                              BorderRadius.circular(9),
-                                        ),
-                                        child: Icon(
-                                          _getCategoryIcon(cat.icon),
-                                          color: g.isMinimal
-                                              ? g.textPrimary
-                                              : catColor,
-                                          size: 18,
-                                        ),
-                                      ),
-                                      title: Text(cat.name),
-                                      trailing: !cat.isDefault
-                                          ? IconButton(
-                                              icon: Icon(
-                                                Icons.delete_outline_rounded,
-                                                color: g.danger,
-                                                size: 19,
-                                              ),
-                                              onPressed: () =>
-                                                  _confirmDeleteCategory(
-                                                context,
-                                                categoryProvider,
-                                                cat.id,
-                                              ),
-                                            )
-                                          : Icon(
-                                              Icons.lock_rounded,
-                                              size: 15,
-                                              color: g.textSecondary,
-                                            ),
-                                    );
-                                  }(),
-                                  if (i <
-                                      categoryProvider.categories.length - 1)
-                                    const Divider(height: 1),
-                                ],
-                                const SizedBox(height: 8),
-                                OutlinedButton.icon(
-                                  onPressed: () => _showAddCategoryDialog(
-                                      context, categoryProvider),
-                                  icon: const Icon(Icons.add_rounded, size: 18),
-                                  label: const Text('Add Custom Category'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -913,192 +816,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  IconData _getCategoryIcon(String iconName) {
-    switch (iconName) {
-      case 'account_balance':
-        return Icons.account_balance_rounded;
-      case 'savings':
-        return Icons.savings_rounded;
-      case 'trending_up':
-        return Icons.trending_up_rounded;
-      case 'description':
-        return Icons.description_rounded;
-      case 'security':
-        return Icons.security_rounded;
-      default:
-        return Icons.category_rounded;
-    }
-  }
-
-  void _showAddCategoryDialog(
-      BuildContext context, CategoryProvider provider) {
-    final g = context.glass;
-    final nameController = TextEditingController();
-    var selectedColor = '#1B3A4B';
-    var selectedIcon = 'category';
-
-    final icons = {
-      'category': Icons.category_rounded,
-      'account_balance': Icons.account_balance_rounded,
-      'savings': Icons.savings_rounded,
-      'trending_up': Icons.trending_up_rounded,
-      'description': Icons.description_rounded,
-      'security': Icons.security_rounded,
-      'wallet': Icons.wallet_rounded,
-      'home': Icons.home_rounded,
-      'business': Icons.business_rounded,
-      'school': Icons.school_rounded,
-    };
-
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: g.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            side: BorderSide(color: g.glassBorder),
-          ),
-          title: const Text('Add Category'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(
-                    hintText: 'Category name',
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text('Icon'),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: icons.entries.map((e) {
-                    final isSelected = selectedIcon == e.key;
-                    return GestureDetector(
-                      onTap: () =>
-                          setDialogState(() => selectedIcon = e.key),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: isSelected ? g.primary : g.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          e.value,
-                          color: isSelected ? g.onPrimary : g.textSecondary,
-                          size: 20,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 16),
-                const Text('Color'),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: AppColors.categoryColors.map((color) {
-                    final hex =
-                        '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
-                    final isSelected = selectedColor == hex;
-                    return GestureDetector(
-                      onTap: () =>
-                          setDialogState(() => selectedColor = hex),
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: color,
-                          shape: BoxShape.circle,
-                          border: isSelected
-                              ? Border.all(color: Colors.white, width: 3)
-                              : null,
-                          boxShadow: isSelected
-                              ? [
-                                  BoxShadow(
-                                    color: color.withValues(alpha: 0.5),
-                                    blurRadius: 8,
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: isSelected
-                            ? const Icon(Icons.check,
-                                color: Colors.white, size: 18)
-                            : null,
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (nameController.text.trim().isEmpty) return;
-                provider.addCategory(CategoryModel(
-                  name: nameController.text.trim(),
-                  icon: selectedIcon,
-                  color: selectedColor,
-                ));
-                Navigator.pop(ctx);
-              },
-              child: const Text('Add'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _confirmDeleteCategory(
-      BuildContext context, CategoryProvider provider, String id) {
-    final g = context.glass;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: g.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          side: BorderSide(color: g.glassBorder),
-        ),
-        title: const Text('Delete Category?'),
-        content: const Text(
-          'Entries using this category will keep their current type label.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              provider.deleteCategory(id);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: g.isMinimal ? g.primary : AppColors.error,
-              foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
-            ),
-            child: const Text('Delete'),
           ),
         ],
       ),

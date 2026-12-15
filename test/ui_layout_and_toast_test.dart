@@ -24,6 +24,8 @@ import 'package:money_tracker/screens/dashboard_screen.dart';
 import 'package:money_tracker/screens/entry_detail_screen.dart';
 import 'package:money_tracker/screens/home_shell.dart';
 import 'package:money_tracker/screens/lock_screen.dart';
+import 'package:money_tracker/screens/settings_screen.dart';
+import 'package:money_tracker/screens/summary_screen.dart';
 import 'package:money_tracker/services/auth_service.dart';
 import 'package:money_tracker/services/cloud_backup_service.dart';
 import 'package:money_tracker/services/update_service.dart';
@@ -31,59 +33,91 @@ import 'package:money_tracker/theme/app_theme.dart';
 import 'package:money_tracker/theme/glass_tokens.dart';
 import 'package:money_tracker/widgets/app_toast.dart';
 import 'package:money_tracker/widgets/calculator_keyboard.dart';
+import 'package:money_tracker/widgets/global_quick_search.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _InMemoryRepo implements DataRepository {
-  _InMemoryRepo({List<EntryModel>? entries}) : _entries = entries ?? const [];
+  _InMemoryRepo({
+    List<EntryModel>? entries,
+    List<InvestmentModel>? investments,
+    List<WalletModel>? wallets,
+    List<CategoryModel>? categories,
+  })  : _entries = List<EntryModel>.from(entries ?? const []),
+        _investments = List<InvestmentModel>.from(investments ?? const []),
+        _wallets = List<WalletModel>.from(wallets ?? const []),
+        _categories = List<CategoryModel>.from(categories ?? const []);
 
   final List<EntryModel> _entries;
+  final List<InvestmentModel> _investments;
+  final List<WalletModel> _wallets;
+  final List<CategoryModel> _categories;
 
   @override
   bool get isCloud => false;
 
   @override
   Future<List<CategoryModel>> getCategories({bool preferServer = false}) async =>
-      const [];
+      List<CategoryModel>.from(_categories);
 
   @override
-  Future<void> saveCategory(CategoryModel category) async {}
+  Future<void> saveCategory(CategoryModel category) async {
+    _categories.removeWhere((c) => c.id == category.id);
+    _categories.add(category);
+  }
 
   @override
-  Future<void> deleteCategory(String id) async {}
+  Future<void> deleteCategory(String id) async {
+    _categories.removeWhere((c) => c.id == id);
+  }
 
   @override
   Future<List<EntryModel>> getEntries({bool preferServer = false}) async =>
-      _entries;
+      List<EntryModel>.from(_entries);
 
   @override
-  Future<void> saveEntry(EntryModel entry) async {}
+  Future<void> saveEntry(EntryModel entry) async {
+    _entries.removeWhere((e) => e.id == entry.id);
+    _entries.add(entry);
+  }
 
   @override
-  Future<void> deleteEntry(String id) async {}
+  Future<void> deleteEntry(String id) async {
+    _entries.removeWhere((e) => e.id == id);
+  }
 
   @override
   Future<List<InvestmentModel>> getInvestments({
     bool preferServer = false,
   }) async =>
-      const [];
+      List<InvestmentModel>.from(_investments);
 
   @override
-  Future<void> saveInvestment(InvestmentModel investment) async {}
+  Future<void> saveInvestment(InvestmentModel investment) async {
+    _investments.removeWhere((i) => i.id == investment.id);
+    _investments.add(investment);
+  }
 
   @override
-  Future<void> deleteInvestment(String id) async {}
+  Future<void> deleteInvestment(String id) async {
+    _investments.removeWhere((i) => i.id == id);
+  }
 
   @override
   Future<List<WalletModel>> getWallets({bool preferServer = false}) async =>
-      const [];
+      List<WalletModel>.from(_wallets);
 
   @override
-  Future<void> saveWallet(WalletModel wallet) async {}
+  Future<void> saveWallet(WalletModel wallet) async {
+    _wallets.removeWhere((w) => w.id == wallet.id);
+    _wallets.add(wallet);
+  }
 
   @override
-  Future<void> deleteWallet(String id) async {}
+  Future<void> deleteWallet(String id) async {
+    _wallets.removeWhere((w) => w.id == id);
+  }
 
   @override
   Future<void> saveAll({
@@ -245,21 +279,23 @@ void main() {
     const maxAllowedBottom = 800.0 - 48.0 - AppSpacing.md + 0.5;
     expect(navRect.bottom, lessThanOrEqualTo(maxAllowedBottom));
 
-    // Dashboard hides the + button; only Upcoming overview is shown.
-    expect(find.byTooltip('Add Entry'), findsNothing);
+    // Dashboard swaps + button for Quick Search.
+    expect(find.byTooltip('Add Income'), findsNothing);
+    expect(find.byTooltip('Quick Search'), findsOneWidget);
 
     final indicatorFinder = find.byKey(const Key('nav_sliding_indicator'));
     expect(indicatorFinder, findsOneWidget);
     final initialIndicatorRect = tester.getRect(indicatorFinder);
 
-    // Switching to Entries slides the nav indicator right and reveals + button.
-    await tester.tap(find.byTooltip('Entries'));
+    // Switching to Income slides the nav indicator right and reveals + button.
+    await tester.tap(find.byTooltip('Income'));
     await tester.pumpAndSettle();
 
     final movedIndicatorRect = tester.getRect(indicatorFinder);
     expect(movedIndicatorRect.left, greaterThan(initialIndicatorRect.left));
+    expect(find.byKey(const Key('entries_segment_indicator')), findsOneWidget);
 
-    final addFinder = find.byTooltip('Add Entry');
+    final addFinder = find.byTooltip('Add Income');
     expect(addFinder, findsOneWidget);
     expect(tester.getRect(addFinder).bottom, lessThanOrEqualTo(maxAllowedBottom));
   });
@@ -904,9 +940,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('New Entry'), findsOneWidget);
+    expect(find.text('New Income'), findsOneWidget);
     expect(find.text('Expected Date'), findsOneWidget);
     expect(find.byKey(const Key('entry_repeat_row')), findsOneWidget);
+    expect(find.byKey(const Key('entry_custom_category_chip')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('entry_repeat_row')));
     await tester.pumpAndSettle();
@@ -937,5 +974,285 @@ void main() {
     expect(find.text('New Cash Account'), findsOneWidget);
     expect(find.byKey(const Key('wallet_balance_tap')), findsOneWidget);
     expect(find.text('Add Account'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Home Quick Search and Income + launch with BubbleRevealPageRoute and minimize cleanly',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    late AuthService auth;
+    late ThemeProvider themeProvider;
+    late CategoryProvider categoryProvider;
+    late EntryProvider entryProvider;
+    late InvestmentProvider investmentProvider;
+    late WalletProvider walletProvider;
+    late CurrencyProvider currencyProvider;
+    late NotificationProvider notifProvider;
+    late AccountProvider accountProvider;
+    late UpdateProvider updateProvider;
+
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _InMemoryRepo(
+        categories: List<CategoryModel>.from(CategoryModel.defaultCategories),
+        entries: [
+          EntryModel(
+            id: 'inc-1',
+            title: 'Sonar Bangla FD Interest',
+            amount: 8500,
+            expectedDate: DateTime(2026, 12, 22),
+            type: 'FD',
+          ),
+        ],
+        investments: [
+          InvestmentModel(
+            id: 'inv-1',
+            title: '24K Gold Coin',
+            amount: 120000,
+            type: 'Gold',
+            icon: 'savings',
+            color: '#F59E0B',
+            investedDate: DateTime(2026, 1, 10),
+          ),
+        ],
+        wallets: [
+          WalletModel(
+            id: 'wal-1',
+            title: 'Personal bKash',
+            balance: 18500,
+            type: 'bKash',
+            icon: 'payments',
+            color: '#EC4899',
+          ),
+        ],
+      );
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      auth = AuthService();
+      auth.setOnSecurityChanged(null);
+      await auth.init();
+
+      themeProvider = ThemeProvider();
+      categoryProvider = CategoryProvider();
+      entryProvider = EntryProvider();
+      investmentProvider = InvestmentProvider();
+      walletProvider = WalletProvider();
+      currencyProvider = CurrencyProvider();
+      notifProvider = NotificationProvider();
+      accountProvider = AccountProvider(service: CloudBackupService.disabled());
+      updateProvider = UpdateProvider(currentVersionOverride: '3.1.3');
+
+      await categoryProvider.loadCategories();
+      await entryProvider.loadAll();
+      await investmentProvider.loadInvestments();
+      await walletProvider.loadWallets();
+      await currencyProvider.init();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    });
+
+    addTearDown(() {
+      themeProvider.dispose();
+      categoryProvider.dispose();
+      entryProvider.dispose();
+      investmentProvider.dispose();
+      walletProvider.dispose();
+      currencyProvider.dispose();
+      notifProvider.dispose();
+      accountProvider.dispose();
+      updateProvider.dispose();
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+          ChangeNotifierProvider<CategoryProvider>.value(
+            value: categoryProvider,
+          ),
+          ChangeNotifierProvider<EntryProvider>.value(value: entryProvider),
+          ChangeNotifierProvider<InvestmentProvider>.value(
+            value: investmentProvider,
+          ),
+          ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+          ChangeNotifierProvider<CurrencyProvider>.value(
+            value: currencyProvider,
+          ),
+          ChangeNotifierProvider<NotificationProvider>.value(
+            value: notifProvider,
+          ),
+          ChangeNotifierProvider<AccountProvider>.value(value: accountProvider),
+          ChangeNotifierProvider<UpdateProvider>.value(value: updateProvider),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const HomeShell(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    // Open Quick Search via BubbleRevealPageRoute from dock button
+    await tester.tap(find.byTooltip('Quick Search'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(GlobalQuickSearchScreen), findsOneWidget);
+    expect(find.byKey(const Key('global_search_input')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('global_search_input')), 'bKash');
+    await tester.pumpAndSettle();
+    expect(find.text('Personal bKash'), findsOneWidget);
+    expect(find.text('24K Gold Coin'), findsNothing);
+
+    await tester.tap(find.byTooltip('Close search'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GlobalQuickSearchScreen), findsNothing);
+
+    // Switch to Income tab and launch New Income via bubble reveal
+    await tester.tap(find.byTooltip('Income'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add Income'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AddEntryScreen), findsOneWidget);
+    expect(find.text('New Income'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AddEntryScreen), findsNothing);
+  });
+
+  testWidgets(
+      'AddEntryScreen creates inline custom category, Settings hides Categories, and Summary flips year',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    late AuthService auth;
+    late ThemeProvider themeProvider;
+    late CategoryProvider categoryProvider;
+    late EntryProvider entryProvider;
+    late InvestmentProvider investmentProvider;
+    late WalletProvider walletProvider;
+    late CurrencyProvider currencyProvider;
+    late AccountProvider accountProvider;
+    late UpdateProvider updateProvider;
+
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _InMemoryRepo(
+        categories: List<CategoryModel>.from(CategoryModel.defaultCategories),
+      );
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      auth = AuthService();
+      auth.setOnSecurityChanged(null);
+      await auth.init();
+
+      themeProvider = ThemeProvider();
+      categoryProvider = CategoryProvider();
+      entryProvider = EntryProvider();
+      investmentProvider = InvestmentProvider();
+      walletProvider = WalletProvider();
+      currencyProvider = CurrencyProvider();
+      accountProvider = AccountProvider(service: CloudBackupService.disabled());
+      updateProvider = UpdateProvider(currentVersionOverride: '3.1.3');
+
+      await categoryProvider.loadCategories();
+      await entryProvider.loadAll();
+      await investmentProvider.loadInvestments();
+      await walletProvider.loadWallets();
+      await currencyProvider.init();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    });
+
+    addTearDown(() {
+      themeProvider.dispose();
+      categoryProvider.dispose();
+      entryProvider.dispose();
+      investmentProvider.dispose();
+      walletProvider.dispose();
+      currencyProvider.dispose();
+      accountProvider.dispose();
+      updateProvider.dispose();
+    });
+
+    Widget wrapAll(Widget child) {
+      return MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+          ChangeNotifierProvider<CategoryProvider>.value(
+            value: categoryProvider,
+          ),
+          ChangeNotifierProvider<EntryProvider>.value(value: entryProvider),
+          ChangeNotifierProvider<InvestmentProvider>.value(
+            value: investmentProvider,
+          ),
+          ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+          ChangeNotifierProvider<CurrencyProvider>.value(
+            value: currencyProvider,
+          ),
+          ChangeNotifierProvider<AccountProvider>.value(value: accountProvider),
+          ChangeNotifierProvider<UpdateProvider>.value(value: updateProvider),
+        ],
+        child: MaterialApp(theme: AppTheme.lightTheme, home: child),
+      );
+    }
+
+    // 1. Add inline custom category from AddEntryScreen
+    await tester.pumpWidget(wrapAll(const AddEntryScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('entry_custom_category_chip')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('custom_category_name_input')),
+      'Freelance',
+    );
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(
+      categoryProvider.categories.any((c) => c.name == 'Freelance'),
+      isTrue,
+    );
+    expect(find.text('Freelance'), findsOneWidget);
+    expect(
+      find.text('Tip: Long-press a custom category to delete'),
+      findsOneWidget,
+    );
+
+    // 2. SettingsScreen no longer displays Categories section
+    await tester.pumpWidget(wrapAll(const SettingsScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Categories'), findsNothing);
+
+    // 3. SummaryScreen flips selected year cleanly
+    final currentYear = DateTime.now().year;
+    await tester.pumpWidget(wrapAll(const SummaryScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('$currentYear'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Previous year'));
+    await tester.pumpAndSettle();
+    expect(find.text('${currentYear - 1}'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Next year'));
+    await tester.pumpAndSettle();
+    expect(find.text('$currentYear'), findsOneWidget);
   });
 }

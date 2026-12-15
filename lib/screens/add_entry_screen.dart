@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../models/category.dart';
 import '../models/entry.dart';
 import '../providers/category_provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/receipt_form_widgets.dart';
@@ -88,7 +91,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
               child: Column(
                 children: [
                   ReceiptHeaderBar(
-                    title: isEditing ? 'Edit Entry' : 'New Entry',
+                    title: isEditing ? 'Edit Income' : 'New Income',
                     onClose: () => Navigator.pop(context),
                   ),
                   Expanded(
@@ -211,7 +214,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                     ),
                   ),
                   ReceiptPrimaryButton(
-                    label: isEditing ? 'Update Entry' : 'Add Entry',
+                    label: isEditing ? 'Update Income' : 'Add Income',
                     icon: isEditing ? Icons.save_rounded : Icons.add_rounded,
                     onPressed: _saveEntry,
                   ),
@@ -303,16 +306,64 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     bool isDark,
     CategoryProvider categoryProvider,
   ) {
+    final hasCustom = categoryProvider.categories.any((c) => !c.isDefault);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'CATEGORY',
-          style: theme.textTheme.labelSmall?.copyWith(
-            letterSpacing: 1.2,
-            fontWeight: FontWeight.w700,
-            color: g.textSecondary,
-          ),
+        Row(
+          children: [
+            Text(
+              'CATEGORY',
+              style: theme.textTheme.labelSmall?.copyWith(
+                letterSpacing: 1.2,
+                fontWeight: FontWeight.w700,
+                color: g.textSecondary,
+              ),
+            ),
+            const Spacer(),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: const Key('entry_custom_category_chip'),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  _showAddCategoryDialog(categoryProvider);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: g.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    border: Border.all(color: g.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.add_rounded,
+                        size: 13,
+                        color: g.isMinimal ? g.textPrimary : g.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Custom',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: g.isMinimal ? g.textPrimary : g.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         SingleChildScrollView(
@@ -342,6 +393,12 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                           _selectedCategoryId = cat.id;
                         });
                       },
+                      onLongPress: !cat.isDefault
+                          ? () {
+                              HapticFeedback.mediumImpact();
+                              _confirmDeleteCategory(cat, categoryProvider);
+                            }
+                          : null,
                     );
                   },
                 ),
@@ -349,8 +406,81 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
             ],
           ),
         ),
+        if (hasCustom) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Tip: Long-press a custom category to delete',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: g.textSecondary,
+              fontSize: 11,
+            ),
+          ),
+        ],
       ],
     );
+  }
+
+  Future<void> _showAddCategoryDialog(CategoryProvider provider) async {
+    final added = await showAppAnimatedDialog<CategoryModel>(
+      context: context,
+      builder: (ctx) => _AddCustomCategoryDialog(provider: provider),
+    );
+    if (added == null || !mounted) return;
+    setState(() {
+      _selectedType = added.name;
+      _selectedCategoryId = added.id;
+    });
+  }
+
+  Future<void> _confirmDeleteCategory(
+    CategoryModel cat,
+    CategoryProvider provider,
+  ) async {
+    final confirmed = await showAppAnimatedDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final g = ctx.glass;
+        return AlertDialog(
+          backgroundColor: g.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            side: BorderSide(color: g.glassBorder),
+          ),
+          title: const Text('Delete Category?'),
+          content: Text(
+            'Remove "${cat.name}" from categories? Existing records keep their current label.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: g.isMinimal ? g.primary : AppColors.error,
+                foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
+              ),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+    await provider.deleteCategory(cat.id);
+    if (!mounted) return;
+    if (_selectedCategoryId == cat.id || _selectedType == cat.name) {
+      final fallback = provider.categories.isNotEmpty
+          ? provider.categories.first
+          : null;
+      setState(() {
+        _selectedType = fallback?.name ?? 'FD';
+        _selectedCategoryId = fallback?.id;
+      });
+    }
+    showAppToast(context, 'Category "${cat.name}" removed');
   }
 
   Widget _buildFrequencyStrip(ThemeData theme, GlassTokens g) {
@@ -449,6 +579,14 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
         return Icons.description_rounded;
       case 'security':
         return Icons.security_rounded;
+      case 'wallet':
+        return Icons.wallet_rounded;
+      case 'home':
+        return Icons.home_rounded;
+      case 'business':
+        return Icons.business_rounded;
+      case 'school':
+        return Icons.school_rounded;
       default:
         return Icons.category_rounded;
     }
@@ -549,9 +687,176 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
 
     showAppToast(
       context,
-      isEditing ? 'Entry updated!' : 'Entry added!',
+      isEditing ? 'Income updated!' : 'Income added!',
       type: AppToastType.success,
     );
     Navigator.pop(context);
+  }
+}
+
+class _AddCustomCategoryDialog extends StatefulWidget {
+  final CategoryProvider provider;
+
+  const _AddCustomCategoryDialog({required this.provider});
+
+  @override
+  State<_AddCustomCategoryDialog> createState() =>
+      _AddCustomCategoryDialogState();
+}
+
+class _AddCustomCategoryDialogState extends State<_AddCustomCategoryDialog> {
+  final _nameController = TextEditingController();
+  String _selectedColor = '#1B3A4B';
+  String _selectedIcon = 'category';
+
+  static const _icons = <String, IconData>{
+    'category': Icons.category_rounded,
+    'account_balance': Icons.account_balance_rounded,
+    'savings': Icons.savings_rounded,
+    'trending_up': Icons.trending_up_rounded,
+    'description': Icons.description_rounded,
+    'security': Icons.security_rounded,
+    'wallet': Icons.wallet_rounded,
+    'home': Icons.home_rounded,
+    'business': Icons.business_rounded,
+    'school': Icons.school_rounded,
+  };
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final trimmed = _nameController.text.trim();
+    if (trimmed.isEmpty) return;
+
+    final existing = widget.provider.categories.where(
+      (c) => c.name.trim().toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (existing.isNotEmpty) {
+      final matched = existing.first;
+      if (!mounted) return;
+      showAppToast(
+        context,
+        '"${matched.name}" selected',
+        type: AppToastType.info,
+      );
+      Navigator.pop(context, matched);
+      return;
+    }
+
+    final newCat = CategoryModel(
+      name: trimmed,
+      icon: _selectedIcon,
+      color: _selectedColor,
+    );
+    await widget.provider.addCategory(newCat);
+    if (!mounted) return;
+    showAppToast(
+      context,
+      'Category "${newCat.name}" added',
+      type: AppToastType.success,
+    );
+    Navigator.pop(context, newCat);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.glass;
+
+    return AlertDialog(
+      backgroundColor: g.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: BorderSide(color: g.glassBorder),
+      ),
+      title: const Text('Add Category'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const Key('custom_category_name_input'),
+              controller: _nameController,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(hintText: 'Category name'),
+            ),
+            const SizedBox(height: 16),
+            const Text('Icon'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _icons.entries.map((e) {
+                final isSelected = _selectedIcon == e.key;
+                return GestureDetector(
+                  onTap: () => setState(() => _selectedIcon = e.key),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: isSelected ? g.primary : g.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      e.value,
+                      color: isSelected ? g.onPrimary : g.textSecondary,
+                      size: 20,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+            const Text('Color'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: AppColors.categoryColors.map((color) {
+                final hex =
+                    '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+                final isSelected = _selectedColor == hex;
+                return GestureDetector(
+                  onTap: () => setState(() => _selectedColor = hex),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: isSelected
+                          ? Border.all(color: Colors.white, width: 3)
+                          : null,
+                    ),
+                    child: isSelected
+                        ? const Icon(
+                            Icons.check,
+                            color: Colors.white,
+                            size: 17,
+                          )
+                        : null,
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Add'),
+        ),
+      ],
+    );
   }
 }
