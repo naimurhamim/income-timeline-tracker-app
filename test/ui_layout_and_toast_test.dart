@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -1258,46 +1259,31 @@ void main() {
     expect(find.text('$currentYear'), findsOneWidget);
   });
 
-  test('computeGenieSlices shapes curved S-funnel from full screen into dock mouth',
+  test('computeCircularRevealRadius expands from button radius to farthest corner',
       () {
     const screen = Size(400, 800);
     const origin = Rect.fromLTWH(330, 710, 50, 50);
 
-    final openSlices = computeGenieSlices(
+    final startRadius = computeCircularRevealRadius(
       screenSize: screen,
       originRect: origin,
-      collapseProgress: 0.0,
+      progress: 0.0,
     );
-    expect(openSlices.length, 33);
-    expect(openSlices.first.left, closeTo(0.0, 0.01));
-    expect(openSlices.first.right, closeTo(400.0, 0.01));
-    expect(openSlices.first.y, closeTo(0.0, 0.01));
-    expect(openSlices.last.y, closeTo(800.0, 0.01));
+    expect(startRadius, closeTo(25.0, 0.01));
 
-    final midSlices = computeGenieSlices(
+    final maxRadius = computeCircularRevealRadius(
       screenSize: screen,
       originRect: origin,
-      collapseProgress: 0.45,
+      progress: 1.0,
     );
-    final topWidth = midSlices.first.right - midSlices.first.left;
-    final bottomWidth = midSlices.last.right - midSlices.last.left;
-    expect(topWidth, greaterThan(bottomWidth * 3));
-    expect(midSlices.last.left, greaterThan(origin.left));
-    expect(midSlices.last.right, lessThan(origin.right));
-    for (var i = 1; i < midSlices.length; i++) {
-      final prevW = midSlices[i - 1].right - midSlices[i - 1].left;
-      final curW = midSlices[i].right - midSlices[i].left;
-      expect(curW, lessThanOrEqualTo(prevW + 0.01));
-    }
+    expect(maxRadius, closeTo(math.sqrt(355 * 355 + 735 * 735), 0.01));
 
-    final dockedSlices = computeGenieSlices(
+    final midRadius = computeCircularRevealRadius(
       screenSize: screen,
       originRect: origin,
-      collapseProgress: 1.0,
+      progress: 0.5,
     );
-    expect(dockedSlices.first.y, closeTo(origin.center.dy, 0.01));
-    expect(dockedSlices.last.y, closeTo(origin.center.dy, 0.01));
-    expect(dockedSlices.last.left, greaterThanOrEqualTo(origin.left));
-    expect(dockedSlices.last.right, lessThanOrEqualTo(origin.right));
+    expect(midRadius, greaterThan(startRadius));
+    expect(midRadius, lessThan(maxRadius));
   });
 }
