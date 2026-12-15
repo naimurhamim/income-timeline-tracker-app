@@ -272,7 +272,7 @@ class _TopToastWidgetState extends State<_TopToastWidget>
   @override
   Widget build(BuildContext context) {
     final palette = _resolvePalette();
-    final topPos = widget.topInset + 12;
+    final topPos = widget.topInset + 36;
 
     return Positioned(
       top: topPos,

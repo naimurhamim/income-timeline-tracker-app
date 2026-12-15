@@ -1,6 +1,8 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter, lerpDouble;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import '../theme/glass_tokens.dart';
 import 'glass_surface.dart';
@@ -15,7 +17,55 @@ Rect? rectFromKey(GlobalKey key) {
   return offset & render.size;
 }
 
-/// Mac dock-style bubble expansion / minimize route originating from [originRect].
+/// Computes horizontal funnel slices `(left, right, y)` for a 2-phase macOS
+/// Genie Effect warp from full [screenSize] into [originRect].
+///
+/// `collapseProgress = 0.0` produces full-screen bounds; `1.0` converges into
+/// the dock target mouth centered at `originRect.center`.
+@visibleForTesting
+List<({double left, double right, double y})> computeGenieSlices({
+  required Size screenSize,
+  required Rect originRect,
+  required double collapseProgress,
+  int rows = 32,
+}) {
+  final p = collapseProgress.clamp(0.0, 1.0);
+  final mouthWidth = (originRect.width * 0.72).clamp(16.0, screenSize.width);
+  final dockCenterX = originRect.center.dx.clamp(
+    mouthWidth / 2,
+    screenSize.width - mouthWidth / 2,
+  );
+  final dockLeft = dockCenterX - mouthWidth / 2;
+  final dockRight = dockCenterX + mouthWidth / 2;
+  final dockY = originRect.center.dy.clamp(0.0, screenSize.height);
+
+  // Phase 1: Pull lower side edges inward into an S-curve funnel toward the button.
+  final pinchT = Curves.easeInOutCubic.transform((p / 0.42).clamp(0.0, 1.0));
+
+  // Phase 2: Slide the page down through that curved funnel into the dock target.
+  final bottomT = Curves.easeOutCubic.transform((p / 0.36).clamp(0.0, 1.0));
+  final bottomY = ui.lerpDouble(screenSize.height, dockY, bottomT)!;
+  final topT = Curves.easeInCubic.transform(((p - 0.22) / 0.78).clamp(0.0, 1.0));
+  final topY = ui.lerpDouble(0.0, dockY, topT)!;
+
+  final safeRows = math.max(1, rows);
+  return List<({double left, double right, double y})>.generate(
+    safeRows + 1,
+    (i) {
+      final v = i / safeRows;
+      final y = ui.lerpDouble(topY, bottomY, v)!;
+      final s = dockY > 0 ? (y / dockY).clamp(0.0, 1.0) : 1.0;
+      final curve = 0.5 - 0.5 * math.cos(math.pi * s);
+      final w = pinchT * curve;
+      final left = ui.lerpDouble(0.0, dockLeft, w)!;
+      final right = ui.lerpDouble(screenSize.width, dockRight, w)!;
+      return (left: left, right: right, y: y);
+    },
+    growable: false,
+  );
+}
+
+/// Mac dock-style curved Genie Effect expand / minimize route from [originRect].
 class BubbleRevealPageRoute<T> extends PageRouteBuilder<T> {
   final Rect? originRect;
   final Color? bubbleColor;
@@ -30,8 +80,8 @@ class BubbleRevealPageRoute<T> extends PageRouteBuilder<T> {
     this.originIcon,
     this.originIconColor,
     this.originIconEndTurns = 0.375,
-    super.transitionDuration = const Duration(milliseconds: 420),
-    super.reverseTransitionDuration = const Duration(milliseconds: 340),
+    super.transitionDuration = const Duration(milliseconds: 520),
+    super.reverseTransitionDuration = const Duration(milliseconds: 480),
   }) : super(
           opaque: false,
           pageBuilder: (context, animation, secondaryAnimation) =>
@@ -59,150 +109,340 @@ class BubbleRevealPageRoute<T> extends PageRouteBuilder<T> {
               );
             }
 
-            final g = context.glass;
-            final resolvedBubbleColor = bubbleColor ?? g.primary;
-            final resolvedIconColor = originIconColor ?? g.onPrimary;
-
-            return AnimatedBuilder(
+            return _GenieTransitionHost(
               animation: animation,
+              originRect: rect,
+              bubbleColor: bubbleColor,
+              originIcon: originIcon,
+              originIconColor: originIconColor,
+              originIconEndTurns: originIconEndTurns,
               child: child,
-              builder: (context, pageChild) {
-                final size = MediaQuery.sizeOf(context);
-                final screenRect = Offset.zero & size;
-                final t = animation.value.clamp(0.0, 1.0);
-
-                final rectProgress = CurvedAnimation(
-                  parent: animation,
-                  curve: Curves.easeOutExpo,
-                  reverseCurve: Curves.easeInOutCubic,
-                ).value.clamp(0.0, 1.0);
-
-                final currentRect = Rect.lerp(rect, screenRect, rectProgress)!;
-
-                final radiusProgress = Curves.easeOutCubic.transform(
-                  ((t - 0.14) / 0.72).clamp(0.0, 1.0),
-                );
-                final currentRadius = lerpDouble(
-                  rect.shortestSide / 2,
-                  0.0,
-                  radiusProgress,
-                )!;
-
-                final contentFade = Curves.easeOut.transform(
-                  ((t - 0.12) / 0.34).clamp(0.0, 1.0),
-                );
-                final scaleProgress = Curves.easeOutCubic.transform(
-                  ((t - 0.08) / 0.92).clamp(0.0, 1.0),
-                );
-                final contentScale = lerpDouble(0.90, 1.0, scaleProgress)!;
-
-                final alignX = screenRect.width > 0
-                    ? ((rect.center.dx / screenRect.width) * 2 - 1)
-                        .clamp(-1.0, 1.0)
-                    : 0.0;
-                final alignY = screenRect.height > 0
-                    ? ((rect.center.dy / screenRect.height) * 2 - 1)
-                        .clamp(-1.0, 1.0)
-                    : 0.0;
-
-                final bubbleOverlayOpacity = 1.0 -
-                    Curves.easeOut.transform(
-                      ((t - 0.08) / 0.36).clamp(0.0, 1.0),
-                    );
-
-                final iconSlideT = Curves.easeOutCubic.transform(
-                  (t / 0.45).clamp(0.0, 1.0),
-                );
-                final iconCenter = Offset.lerp(
-                  rect.center,
-                  currentRect.center,
-                  iconSlideT * 0.35,
-                )!;
-                final iconScale = lerpDouble(1.0, 1.35, iconSlideT)!;
-                final iconAngle =
-                    originIconEndTurns * 2 * math.pi * iconSlideT;
-
-                return IgnorePointer(
-                  ignoring: animation.status == AnimationStatus.reverse,
-                  child: ClipRRect(
-                    clipper: _BubbleRectClipper(
-                      rect: currentRect,
-                      radius: currentRadius,
-                    ),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Transform.scale(
-                          scale: contentScale,
-                          alignment: Alignment(alignX, alignY),
-                          child: Opacity(
-                            opacity: contentFade,
-                            child: pageChild,
-                          ),
-                        ),
-                        if (bubbleOverlayOpacity > 0.005)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: Opacity(
-                                opacity: bubbleOverlayOpacity,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: resolvedBubbleColor,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (originIcon != null && bubbleOverlayOpacity > 0.005)
-                          Positioned(
-                            left: iconCenter.dx - 16,
-                            top: iconCenter.dy - 16,
-                            width: 32,
-                            height: 32,
-                            child: IgnorePointer(
-                              child: Opacity(
-                                opacity: bubbleOverlayOpacity,
-                                child: Transform.scale(
-                                  scale: iconScale,
-                                  child: Transform.rotate(
-                                    angle: iconAngle,
-                                    child: Icon(
-                                      originIcon,
-                                      size: 24,
-                                      color: resolvedIconColor,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-              },
             );
           },
         );
 }
 
-class _BubbleRectClipper extends CustomClipper<RRect> {
-  final Rect rect;
-  final double radius;
+class _GenieTransitionHost extends StatefulWidget {
+  final Animation<double> animation;
+  final Rect originRect;
+  final Color? bubbleColor;
+  final IconData? originIcon;
+  final Color? originIconColor;
+  final double originIconEndTurns;
+  final Widget child;
 
-  const _BubbleRectClipper({
-    required this.rect,
-    required this.radius,
+  const _GenieTransitionHost({
+    required this.animation,
+    required this.originRect,
+    required this.bubbleColor,
+    required this.originIcon,
+    required this.originIconColor,
+    required this.originIconEndTurns,
+    required this.child,
   });
 
   @override
-  RRect getClip(Size size) {
-    return RRect.fromRectAndRadius(rect, Radius.circular(radius));
+  State<_GenieTransitionHost> createState() => _GenieTransitionHostState();
+}
+
+class _GenieTransitionHostState extends State<_GenieTransitionHost> {
+  final GlobalKey _boundaryKey = GlobalKey();
+  ui.Image? _snapshot;
+  AnimationStatus? _lastStatus;
+  bool _pendingCapture = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastStatus = widget.animation.status;
+    widget.animation.addStatusListener(_handleAnimationStatus);
+    _scheduleCapture();
   }
 
   @override
-  bool shouldReclip(_BubbleRectClipper oldClipper) {
-    return oldClipper.rect != rect || oldClipper.radius != radius;
+  void didUpdateWidget(covariant _GenieTransitionHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeStatusListener(_handleAnimationStatus);
+      widget.animation.addStatusListener(_handleAnimationStatus);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeStatusListener(_handleAnimationStatus);
+    _snapshot?.dispose();
+    _snapshot = null;
+    super.dispose();
+  }
+
+  void _handleAnimationStatus(AnimationStatus status) {
+    if (status == _lastStatus) return;
+    _lastStatus = status;
+    if (status == AnimationStatus.reverse) {
+      _captureSnapshot();
+    }
+  }
+
+  void _scheduleCapture() {
+    if (_pendingCapture) return;
+    _pendingCapture = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pendingCapture = false;
+      if (mounted) {
+        _captureSnapshot();
+      }
+    });
+  }
+
+  void _captureSnapshot() {
+    if (!mounted) return;
+    final render = _boundaryKey.currentContext?.findRenderObject();
+    if (render is! RenderRepaintBoundary || render.debugNeedsPaint) {
+      _scheduleCapture();
+      return;
+    }
+
+    try {
+      final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+      final image = render.toImageSync(pixelRatio: dpr.clamp(1.0, 1.5));
+      _snapshot?.dispose();
+      _snapshot = image;
+    } catch (_) {
+      // Safe fallback in headless tests or unsupported renderers: path-fill draws cleanly.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.glass;
+    final resolvedBubbleColor = widget.bubbleColor ?? g.primary;
+    final resolvedIconColor = widget.originIconColor ?? g.onPrimary;
+    final liveBoundary = RepaintBoundary(
+      key: _boundaryKey,
+      child: widget.child,
+    );
+
+    return AnimatedBuilder(
+      animation: widget.animation,
+      child: liveBoundary,
+      builder: (context, boundaryWidget) {
+        final t = widget.animation.value.clamp(0.0, 1.0);
+        final isSettled =
+            t >= 0.999 && widget.animation.status != AnimationStatus.reverse;
+        if (isSettled) {
+          return boundaryWidget!;
+        }
+
+        final collapseProgress = (1.0 - t).clamp(0.0, 1.0);
+        final iconMorphT = Curves.easeOutCubic.transform(
+          (t / 0.42).clamp(0.0, 1.0),
+        );
+        final badgeOpacity =
+            1.0 - Curves.easeOut.transform(((t - 0.14) / 0.34).clamp(0.0, 1.0));
+        final iconAngle =
+            widget.originIconEndTurns * 2 * math.pi * iconMorphT;
+        final iconScale = ui.lerpDouble(1.0, 1.25, iconMorphT)!;
+
+        return IgnorePointer(
+          ignoring: widget.animation.status == AnimationStatus.reverse,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Keep live subtree mounted and painted at full layer opacity
+              // underneath for crisp snapshot capture while visibly hidden.
+              Positioned.fill(
+                child: Opacity(
+                  opacity: 0.004,
+                  child: boundaryWidget!,
+                ),
+              ),
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _GenieWarpPainter(
+                    snapshot: _snapshot,
+                    originRect: widget.originRect,
+                    collapseProgress: collapseProgress,
+                    fallbackFillColor: g.bg,
+                    edgeHighlightColor: g.border.withValues(alpha: 0.55),
+                    bubbleTintColor: resolvedBubbleColor,
+                  ),
+                ),
+              ),
+              if (widget.originIcon != null && badgeOpacity > 0.005)
+                Positioned.fromRect(
+                  rect: widget.originRect,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: badgeOpacity,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: resolvedBubbleColor,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Center(
+                          child: Transform.scale(
+                            scale: iconScale,
+                            child: Transform.rotate(
+                              angle: iconAngle,
+                              child: Icon(
+                                widget.originIcon,
+                                size: widget.originIcon == Icons.search_rounded
+                                    ? 22
+                                    : 24,
+                                color: resolvedIconColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _GenieWarpPainter extends CustomPainter {
+  static const int _rowCount = 32;
+  static final Float64List _identityMatrix = Float64List.fromList(
+    const <double>[
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+      0, 0, 0, 1,
+    ],
+  );
+
+  final ui.Image? snapshot;
+  final Rect originRect;
+  final double collapseProgress;
+  final Color fallbackFillColor;
+  final Color edgeHighlightColor;
+  final Color bubbleTintColor;
+
+  const _GenieWarpPainter({
+    required this.snapshot,
+    required this.originRect,
+    required this.collapseProgress,
+    required this.fallbackFillColor,
+    required this.edgeHighlightColor,
+    required this.bubbleTintColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final slices = computeGenieSlices(
+      screenSize: size,
+      originRect: originRect,
+      collapseProgress: collapseProgress,
+      rows: _rowCount,
+    );
+
+    final funnelHeight = (slices.last.y - slices.first.y).abs();
+    if (funnelHeight < 1.0) return;
+
+    final path = Path()..moveTo(slices.first.left, slices.first.y);
+    for (var i = 1; i < slices.length; i++) {
+      path.lineTo(slices[i].left, slices[i].y);
+    }
+    for (var i = slices.length - 1; i >= 0; i--) {
+      path.lineTo(slices[i].right, slices[i].y);
+    }
+    path.close();
+
+    final shadowOpacity =
+        (0.28 * Curves.easeOut.transform((1.0 - collapseProgress * 0.7).clamp(0.0, 1.0)))
+            .clamp(0.0, 0.28);
+    if (shadowOpacity > 0.01) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = Colors.black.withValues(alpha: shadowOpacity)
+          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 14),
+      );
+    }
+
+    final img = snapshot;
+    if (img != null && img.width > 0 && img.height > 0) {
+      final positions = <Offset>[];
+      final texCoords = <Offset>[];
+      final indices = <int>[];
+      final imgW = img.width.toDouble();
+      final imgH = img.height.toDouble();
+
+      for (var i = 0; i < slices.length; i++) {
+        final s = slices[i];
+        final v = i / _rowCount;
+        positions.add(Offset(s.left, s.y));
+        positions.add(Offset(s.right, s.y));
+        texCoords.add(Offset(0, v * imgH));
+        texCoords.add(Offset(imgW, v * imgH));
+      }
+
+      for (var i = 0; i < _rowCount; i++) {
+        final tl = i * 2;
+        final tr = tl + 1;
+        final bl = (i + 1) * 2;
+        final br = bl + 1;
+        indices.addAll([tl, tr, bl, tr, br, bl]);
+      }
+
+      final vertices = ui.Vertices(
+        ui.VertexMode.triangles,
+        positions,
+        textureCoordinates: texCoords,
+        indices: indices,
+      );
+
+      final shader = ui.ImageShader(
+        img,
+        TileMode.clamp,
+        TileMode.clamp,
+        _identityMatrix,
+        filterQuality: FilterQuality.medium,
+      );
+
+      canvas.drawVertices(
+        vertices,
+        BlendMode.srcOver,
+        Paint()..shader = shader,
+      );
+    } else {
+      canvas.drawPath(path, Paint()..color = fallbackFillColor);
+    }
+
+    // Subtle bubble tint blend near the button mouth as it swallows/emerges.
+    final tintAlpha = Curves.easeInCubic.transform(collapseProgress) * 0.28;
+    if (tintAlpha > 0.01) {
+      canvas.drawPath(
+        path,
+        Paint()..color = bubbleTintColor.withValues(alpha: tintAlpha),
+      );
+    }
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..color = edgeHighlightColor,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GenieWarpPainter oldDelegate) {
+    return oldDelegate.snapshot != snapshot ||
+        oldDelegate.originRect != originRect ||
+        oldDelegate.collapseProgress != collapseProgress ||
+        oldDelegate.fallbackFillColor != fallbackFillColor ||
+        oldDelegate.edgeHighlightColor != edgeHighlightColor ||
+        oldDelegate.bubbleTintColor != bubbleTintColor;
   }
 }
 
@@ -225,9 +465,8 @@ Future<T?> showAppAnimatedDialog<T>({
     barrierLabel: barrierLabel,
     barrierColor: Colors.black.withValues(alpha: 0.44),
     useRootNavigator: useRootNavigator,
-    transitionDuration: reduceMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 240),
+    transitionDuration:
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
     pageBuilder: (dialogContext, animation, secondaryAnimation) =>
         builder(dialogContext),
     transitionBuilder: (ctx, animation, secondaryAnimation, child) {
@@ -253,7 +492,7 @@ Future<T?> showAppAnimatedDialog<T>({
             Positioned.fill(
               child: IgnorePointer(
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                  filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
                   child: const SizedBox.expand(),
                 ),
               ),

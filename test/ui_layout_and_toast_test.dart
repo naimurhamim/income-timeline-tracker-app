@@ -31,6 +31,7 @@ import 'package:money_tracker/services/cloud_backup_service.dart';
 import 'package:money_tracker/services/update_service.dart';
 import 'package:money_tracker/theme/app_theme.dart';
 import 'package:money_tracker/theme/glass_tokens.dart';
+import 'package:money_tracker/widgets/app_animations.dart';
 import 'package:money_tracker/widgets/app_toast.dart';
 import 'package:money_tracker/widgets/calculator_keyboard.dart';
 import 'package:money_tracker/widgets/global_quick_search.dart';
@@ -182,6 +183,7 @@ void main() {
     expect(find.text('Entry updated!'), findsOneWidget);
 
     final rect = tester.getRect(toastFinder);
+    expect(rect.top, greaterThanOrEqualTo(35));
     expect(rect.top, lessThan(160));
     expect(rect.bottom, lessThan(300));
   });
@@ -1254,5 +1256,48 @@ void main() {
     await tester.tap(find.byTooltip('Next year'));
     await tester.pumpAndSettle();
     expect(find.text('$currentYear'), findsOneWidget);
+  });
+
+  test('computeGenieSlices shapes curved S-funnel from full screen into dock mouth',
+      () {
+    const screen = Size(400, 800);
+    const origin = Rect.fromLTWH(330, 710, 50, 50);
+
+    final openSlices = computeGenieSlices(
+      screenSize: screen,
+      originRect: origin,
+      collapseProgress: 0.0,
+    );
+    expect(openSlices.length, 33);
+    expect(openSlices.first.left, closeTo(0.0, 0.01));
+    expect(openSlices.first.right, closeTo(400.0, 0.01));
+    expect(openSlices.first.y, closeTo(0.0, 0.01));
+    expect(openSlices.last.y, closeTo(800.0, 0.01));
+
+    final midSlices = computeGenieSlices(
+      screenSize: screen,
+      originRect: origin,
+      collapseProgress: 0.45,
+    );
+    final topWidth = midSlices.first.right - midSlices.first.left;
+    final bottomWidth = midSlices.last.right - midSlices.last.left;
+    expect(topWidth, greaterThan(bottomWidth * 3));
+    expect(midSlices.last.left, greaterThan(origin.left));
+    expect(midSlices.last.right, lessThan(origin.right));
+    for (var i = 1; i < midSlices.length; i++) {
+      final prevW = midSlices[i - 1].right - midSlices[i - 1].left;
+      final curW = midSlices[i].right - midSlices[i].left;
+      expect(curW, lessThanOrEqualTo(prevW + 0.01));
+    }
+
+    final dockedSlices = computeGenieSlices(
+      screenSize: screen,
+      originRect: origin,
+      collapseProgress: 1.0,
+    );
+    expect(dockedSlices.first.y, closeTo(origin.center.dy, 0.01));
+    expect(dockedSlices.last.y, closeTo(origin.center.dy, 0.01));
+    expect(dockedSlices.last.left, greaterThanOrEqualTo(origin.left));
+    expect(dockedSlices.last.right, lessThanOrEqualTo(origin.right));
   });
 }
