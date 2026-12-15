@@ -9,6 +9,7 @@ import '../theme/glass_tokens.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/calculator_keyboard.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/receipt_form_widgets.dart';
 
 /// Formats an investment amount cleanly (omits `.00` for whole numbers).
 String formatInvestmentAmount(CurrencyProvider currency, double amount) {
@@ -587,132 +588,73 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                   const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
               child: Column(
                 children: [
-                  // ─── Top Glass Bar ───
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                    ),
-                    child: Row(
-                      children: [
-                        GlassCircleButton(
-                          icon: Icons.arrow_back_rounded,
-                          tooltip: 'Back',
-                          size: 42,
-                          onTap: () => Navigator.pop(context),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Text(
-                            isEditing ? 'Edit Investment' : 'Add Investment',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        if (isEditing)
-                          GlassCircleButton(
+                  ReceiptHeaderBar(
+                    title: isEditing ? 'Edit Investment' : 'New Investment',
+                    onClose: () => Navigator.pop(context),
+                    trailing: isEditing
+                        ? GlassCircleButton(
                             icon: Icons.delete_outline_rounded,
-                            iconColor: g.danger,
+                            iconColor: g.isMinimal ? g.textPrimary : g.danger,
                             tooltip: 'Delete Investment',
-                            size: 42,
+                            size: 40,
                             onTap: _confirmDelete,
-                          ),
-                      ],
-                    ),
+                          )
+                        : null,
                   ),
-
-                  // ─── Form Body ───
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(
                         AppSpacing.lg,
                         AppSpacing.sm,
                         AppSpacing.lg,
-                        AppSpacing.xxl,
+                        AppSpacing.xl,
                       ),
                       child: Form(
                         key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildAmountHeroCard(
-                              theme,
-                              g,
-                              currency,
-                            ),
-                            const SizedBox(height: 16),
-                            _buildLabel(theme, g, 'Investment Type',
-                                Icons.category_rounded),
-                            const SizedBox(height: 8),
-                            _buildTypeSelector(theme, g, isDark, types),
-                            const SizedBox(height: 14),
-                            _buildLabel(theme, g, 'Title', Icons.title_rounded),
-                            const SizedBox(height: 8),
-                            TextFormField(
-                              controller: _titleController,
-                              textCapitalization: TextCapitalization.sentences,
-                              decoration: const InputDecoration(
-                                hintText: 'e.g. Sonali Bank FD, 2 Vori Gold',
-                              ),
-                              validator: (v) => v == null || v.trim().isEmpty
-                                  ? 'Title is required'
-                                  : null,
-                            ),
-                            const SizedBox(height: 14),
-                            _buildLabel(theme, g, 'Date',
-                                Icons.calendar_today_rounded),
-                            const SizedBox(height: 8),
-                            _buildDatePicker(theme, g),
-                            const SizedBox(height: 14),
-                            _buildLabel(
-                              theme,
-                              g,
-                              'Validity / Maturity Date (Optional)',
-                              Icons.event_available_rounded,
-                            ),
-                            const SizedBox(height: 8),
-                            _buildValidityDatePicker(theme, g),
-                            const SizedBox(height: 14),
-                            _buildLabel(theme, g, 'Notes (Optional)',
-                                Icons.notes_rounded),
-                            const SizedBox(height: 8),
-                            TextFormField(
-                              controller: _notesController,
-                              maxLines: 3,
-                              decoration: const InputDecoration(
-                                hintText:
-                                    'e.g. Bank name, account no., gold weight...',
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 52,
-                              child: FilledButton.icon(
-                                onPressed: _save,
-                                icon: Icon(
-                                  isEditing
-                                      ? Icons.save_rounded
-                                      : Icons.add_rounded,
-                                ),
-                                label: Text(
-                                  isEditing
-                                      ? 'Update Investment'
-                                      : 'Add Investment',
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                        child: ReceiptSlipCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildReceiptHeroSection(theme, g, currency),
+                              const DashedReceiptDivider(),
+                              _buildTypeSection(theme, g, isDark, types),
+                              const DashedReceiptDivider(),
+                              ReceiptKeyValueRow(
+                                label: 'Invested Date',
+                                onTap: _pickDate,
+                                showChevron: true,
+                                value: Text(
+                                  DateFormat('EEE, MMM d, yyyy')
+                                      .format(_selectedDate),
                                 ),
                               ),
-                            ),
-                          ],
+                              ReceiptExpiryRow(
+                                rowKey: const Key('investment_expiry_row'),
+                                label: 'Expiry Date',
+                                date: _validityDate,
+                                formattedDate: _validityDate != null
+                                    ? DateFormat('MMM d, yyyy')
+                                        .format(_validityDate!)
+                                    : null,
+                                helperText: _validityDate != null
+                                    ? 'You will be notified 30 days, 7 days, and on maturity day.'
+                                    : null,
+                                onPick: _pickValidityDate,
+                                onClear: () =>
+                                    setState(() => _validityDate = null),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              _buildNotesSection(theme, g),
+                            ],
+                          ),
                         ),
                       ),
                     ),
+                  ),
+                  ReceiptPrimaryButton(
+                    label: isEditing ? 'Update Investment' : 'Add Investment',
+                    icon: isEditing ? Icons.save_rounded : Icons.add_rounded,
+                    onPressed: _save,
                   ),
                 ],
               ),
@@ -723,85 +665,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     );
   }
 
-  Widget _buildLabel(
-      ThemeData theme, GlassTokens g, String text, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: g.textSecondary),
-        const SizedBox(width: 6),
-        Text(text, style: theme.textTheme.labelLarge),
-      ],
-    );
-  }
-
-  Widget _buildTypeSelector(
-    ThemeData theme,
-    GlassTokens g,
-    bool isDark,
-    List<InvestmentTypePreset> types,
-  ) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        ...types.map((preset) {
-          final isSelected = _selectedType.trim().toLowerCase() ==
-              preset.name.trim().toLowerCase();
-          final color =
-              AppColors.adaptiveColor(preset.displayColor, isDark);
-          final selectedBg = g.isMinimal
-              ? g.primary
-              : color.withValues(alpha: isDark ? 0.24 : 0.16);
-          final selectedBorder = g.isMinimal ? g.primary : color;
-          final selectedFg = g.isMinimal ? g.onPrimary : color;
-
-          return GlassContainer(
-            borderRadius: AppRadius.pill,
-            blur: 0,
-            elevated: isSelected,
-            fillColor: isSelected ? selectedBg : g.glassFill,
-            borderColor: isSelected ? selectedBorder : g.glassBorder,
-            onTap: () {
-              setState(() {
-                _selectedType = preset.name;
-                _selectedIcon = preset.icon;
-                _selectedColor = preset.color;
-              });
-            },
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  InvestmentModel.iconDataFor(preset.icon),
-                  size: 17,
-                  color: isSelected ? selectedFg : g.textSecondary,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  preset.name,
-                  style: TextStyle(
-                    color: isSelected ? selectedFg : g.textPrimary,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }),
-        GlassPillButton(
-          icon: Icons.add_rounded,
-          label: 'Custom',
-          iconColor: g.primary,
-          selected: true,
-          onTap: () => _showCustomTypeDialog(context),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAmountHeroCard(
+  Widget _buildReceiptHeroSection(
     ThemeData theme,
     GlassTokens g,
     CurrencyProvider currency,
@@ -811,263 +675,216 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     final isAdded = editDiff > 0;
     final hasAmount = _amount > 0 || isEditing;
 
-    return FormField<double>(
-      initialValue: _amount,
-      validator: (val) {
-        final v = val ?? _amount;
-        if (!isEditing && v <= 0) {
-          return 'Please enter a principal amount greater than 0';
-        }
-        if (v < 0) return 'Amount cannot be negative';
-        return null;
-      },
-      builder: (fieldState) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: g.glassFillElevated,
-                borderRadius: BorderRadius.circular(AppRadius.xl),
-                border: Border.all(
-                  color: fieldState.hasError
-                      ? g.danger
-                      : g.primary.withValues(alpha: 0.35),
-                  width: 1.2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: g.glassShadow,
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  onTap: () => _openCalculator(currency, fieldState),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                      vertical: 14,
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          'PRINCIPAL AMOUNT',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            letterSpacing: 1.4,
-                            fontWeight: FontWeight.w700,
-                            color: g.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            hasAmount
-                                ? formatInvestmentAmount(currency, _amount)
-                                : '${currency.symbol}0',
-                            style: TextStyle(
-                              fontSize: 30,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.9,
-                              color: hasAmount
-                                  ? g.textPrimary
-                                  : g.textSecondary.withValues(alpha: 0.55),
+    return Column(
+      children: [
+        FormField<double>(
+          initialValue: _amount,
+          validator: (val) {
+            final v = val ?? _amount;
+            if (!isEditing && v <= 0) {
+              return 'Please enter a principal amount greater than 0';
+            }
+            if (v < 0) return 'Amount cannot be negative';
+            return null;
+          },
+          builder: (fieldState) {
+            return Column(
+              children: [
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: const Key('investment_amount_tap'),
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _openCalculator(currency, fieldState),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      decoration: fieldState.hasError
+                          ? BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: g.danger.withValues(alpha: 0.7),
+                              ),
+                            )
+                          : null,
+                      child: Column(
+                        children: [
+                          Text(
+                            'PRINCIPAL AMOUNT',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              letterSpacing: 1.4,
+                              fontWeight: FontWeight.w700,
+                              color: g.textSecondary,
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: g.primarySoft,
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.pill),
-                            border: Border.all(
-                              color: g.primary.withValues(alpha: 0.35),
+                          const SizedBox(height: 4),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              hasAmount
+                                  ? formatInvestmentAmount(currency, _amount)
+                                  : '${currency.symbol}0',
+                              style: TextStyle(
+                                fontSize: 34,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -1.0,
+                                color: hasAmount
+                                    ? g.textPrimary
+                                    : g.textSecondary.withValues(alpha: 0.45),
+                              ),
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.calculate_rounded,
-                                size: 15,
-                                color: g.primary,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                hasAmount
-                                    ? 'Tap to recalculate'
-                                    : 'Tap to calculate',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: g.primary,
-                                ),
-                              ),
-                            ],
+                          const SizedBox(height: 8),
+                          ReceiptHeroCalculatorBadge(
+                            label: hasAmount
+                                ? 'Tap to recalculate'
+                                : 'Tap to calculate',
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (fieldState.hasError) ...[
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.only(left: 12),
-                child: Text(
-                  fieldState.errorText!,
-                  style: TextStyle(color: g.danger, fontSize: 12),
-                ),
-              ),
-            ],
-            if (hasEditDelta) ...[
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: (isAdded ? g.success : g.danger)
-                      .withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: (isAdded ? g.success : g.danger)
-                        .withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      isAdded
-                          ? Icons.add_circle_outline_rounded
-                          : Icons.remove_circle_outline_rounded,
-                      size: 18,
-                      color: isAdded ? g.success : g.danger,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        isAdded
-                            ? 'Added ${formatInvestmentAmount(currency, editDiff.abs())} · New amount: ${formatInvestmentAmount(currency, _amount)}'
-                            : 'Removed ${formatInvestmentAmount(currency, editDiff.abs())} · New amount: ${formatInvestmentAmount(currency, _amount)}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: isAdded ? g.success : g.danger,
-                        ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildDatePicker(ThemeData theme, GlassTokens g) {
-    return GlassContainer(
-      borderRadius: AppRadius.md,
-      blur: 0,
-      elevated: true,
-      onTap: _pickDate,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      child: Row(
-        children: [
-          Icon(Icons.calendar_month_rounded, color: g.primary),
-          const SizedBox(width: 12),
-          Text(
-            DateFormat('EEEE, dd MMMM yyyy').format(_selectedDate),
-            style: theme.textTheme.bodyLarge,
+                if (fieldState.hasError) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    fieldState.errorText!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: g.danger, fontSize: 12),
+                  ),
+                ],
+                if (hasEditDelta) ...[
+                  const SizedBox(height: 10),
+                  ReceiptEditDeltaPill(
+                    isAdded: isAdded,
+                    message: isAdded
+                        ? 'Added ${formatInvestmentAmount(currency, editDiff.abs())} · New amount: ${formatInvestmentAmount(currency, _amount)}'
+                        : 'Removed ${formatInvestmentAmount(currency, editDiff.abs())} · New amount: ${formatInvestmentAmount(currency, _amount)}',
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: _titleController,
+          textAlign: TextAlign.center,
+          textCapitalization: TextCapitalization.sentences,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: g.textPrimary,
           ),
-          const Spacer(),
-          Icon(Icons.arrow_forward_ios_rounded,
-              size: 16, color: g.textSecondary),
-        ],
-      ),
+          decoration: receiptBorderlessDecoration(
+            hintText: 'Title (e.g. Sonali Bank FD, 2 Vori Gold)',
+            hintStyle: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+              color: g.textSecondary.withValues(alpha: 0.65),
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 4),
+          ),
+          validator: (v) =>
+              v == null || v.trim().isEmpty ? 'Title is required' : null,
+        ),
+      ],
     );
   }
 
-  Widget _buildValidityDatePicker(ThemeData theme, GlassTokens g) {
-    final hasValidity = _validityDate != null;
+  Widget _buildTypeSection(
+    ThemeData theme,
+    GlassTokens g,
+    bool isDark,
+    List<InvestmentTypePreset> types,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        GlassContainer(
-          borderRadius: AppRadius.md,
-          blur: 0,
-          elevated: true,
-          onTap: _pickValidityDate,
-          padding: EdgeInsets.fromLTRB(18, hasValidity ? 8 : 16, 10, hasValidity ? 8 : 16),
+        Text(
+          'INVESTMENT TYPE',
+          style: theme.textTheme.labelSmall?.copyWith(
+            letterSpacing: 1.2,
+            fontWeight: FontWeight.w700,
+            color: g.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              Icon(
-                Icons.event_available_rounded,
-                color: hasValidity ? g.primary : g.textSecondary,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  hasValidity
-                      ? DateFormat('EEEE, dd MMMM yyyy').format(_validityDate!)
-                      : 'No maturity date (Tap to set)',
-                  style: hasValidity
-                      ? theme.textTheme.bodyLarge
-                      : theme.textTheme.bodyMedium?.copyWith(
-                          color: g.textSecondary,
-                        ),
+              for (var i = 0; i < types.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Builder(
+                  builder: (context) {
+                    final preset = types[i];
+                    final isSelected = _selectedType.trim().toLowerCase() ==
+                        preset.name.trim().toLowerCase();
+                    final color = AppColors.adaptiveColor(
+                      preset.displayColor,
+                      isDark,
+                    );
+
+                    return ReceiptChoiceChip(
+                      label: preset.name,
+                      icon: InvestmentModel.iconDataFor(preset.icon),
+                      iconColor: g.textSecondary,
+                      accentColor: color,
+                      selected: isSelected,
+                      onTap: () {
+                        setState(() {
+                          _selectedType = preset.name;
+                          _selectedIcon = preset.icon;
+                          _selectedColor = preset.color;
+                        });
+                      },
+                    );
+                  },
                 ),
+              ],
+              const SizedBox(width: 8),
+              ReceiptChoiceChip(
+                label: 'Custom',
+                icon: Icons.add_rounded,
+                iconColor: g.isMinimal ? g.textPrimary : g.primary,
+                selected: false,
+                onTap: () => _showCustomTypeDialog(context),
               ),
-              if (hasValidity)
-                IconButton(
-                  tooltip: 'Clear maturity date',
-                  onPressed: () => setState(() => _validityDate = null),
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 19,
-                    color: g.textSecondary,
-                  ),
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    size: 16,
-                    color: g.textSecondary,
-                  ),
-                ),
             ],
           ),
         ),
-        if (hasValidity) ...[
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Text(
-              'You will be notified 30 days, 7 days, and on maturity day.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: g.textSecondary,
-                fontSize: 12,
-              ),
-            ),
+      ],
+    );
+  }
+
+  Widget _buildNotesSection(ThemeData theme, GlassTokens g) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'NOTES',
+          style: theme.textTheme.labelSmall?.copyWith(
+            letterSpacing: 1.2,
+            fontWeight: FontWeight.w700,
+            color: g.textSecondary,
           ),
-        ],
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _notesController,
+          maxLines: 3,
+          minLines: 1,
+          style: theme.textTheme.bodyMedium?.copyWith(color: g.textPrimary),
+          decoration: receiptBorderlessDecoration(
+            hintText: 'e.g. Bank name, account no., gold weight...',
+            hintStyle: theme.textTheme.bodyMedium?.copyWith(
+              color: g.textSecondary.withValues(alpha: 0.6),
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 4),
+          ),
+        ),
       ],
     );
   }

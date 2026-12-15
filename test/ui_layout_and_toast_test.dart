@@ -17,6 +17,9 @@ import 'package:money_tracker/providers/notification_provider.dart';
 import 'package:money_tracker/providers/theme_provider.dart';
 import 'package:money_tracker/providers/update_provider.dart';
 import 'package:money_tracker/providers/wallet_provider.dart';
+import 'package:money_tracker/screens/add_entry_screen.dart';
+import 'package:money_tracker/screens/add_investment_screen.dart';
+import 'package:money_tracker/screens/add_wallet_screen.dart';
 import 'package:money_tracker/screens/dashboard_screen.dart';
 import 'package:money_tracker/screens/entry_detail_screen.dart';
 import 'package:money_tracker/screens/home_shell.dart';
@@ -776,5 +779,163 @@ void main() {
     expect(find.text('v3.1.3'), findsOneWidget);
     expect(find.text('v3.2.0'), findsOneWidget);
     expect(find.text('Update'), findsOneWidget);
+  });
+
+  testWidgets(
+      'merged morph toast renders shrinking progress bar without close icon and auto-dismisses',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.themeFor(
+          style: AppThemeStyle.monochrome,
+          isDark: true,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: ElevatedButton(
+                onPressed: () => showAppToast(
+                  ctx,
+                  'Morphing saved!',
+                  type: AppToastType.success,
+                  duration: const Duration(milliseconds: 600),
+                ),
+                child: const Text('Morph Toast'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Morph Toast'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+
+    final toastFinder = find.byKey(const Key('app_top_toast'));
+    final progressFinder = find.byKey(const Key('app_toast_progress'));
+    expect(toastFinder, findsOneWidget);
+    expect(progressFinder, findsOneWidget);
+    expect(find.text('Morphing saved!'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: toastFinder,
+        matching: find.byIcon(Icons.close_rounded),
+      ),
+      findsNothing,
+    );
+
+    final initialWidth = tester.getSize(progressFinder).width;
+    await tester.pump(const Duration(milliseconds: 300));
+    final laterWidth = tester.getSize(progressFinder).width;
+    expect(laterWidth, lessThan(initialWidth));
+
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    expect(toastFinder, findsNothing);
+  });
+
+  testWidgets(
+      'receipt-style AddEntryScreen, AddInvestmentScreen, and AddWalletScreen render cleanly across themes',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    late CategoryProvider categoryProvider;
+    late EntryProvider entryProvider;
+    late InvestmentProvider investmentProvider;
+    late WalletProvider walletProvider;
+    late CurrencyProvider currencyProvider;
+
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _InMemoryRepo();
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      categoryProvider = CategoryProvider();
+      entryProvider = EntryProvider();
+      investmentProvider = InvestmentProvider();
+      walletProvider = WalletProvider();
+      currencyProvider = CurrencyProvider();
+
+      await categoryProvider.loadCategories();
+      await entryProvider.loadAll();
+      await investmentProvider.loadInvestments();
+      await walletProvider.loadWallets();
+      await currencyProvider.init();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    });
+
+    addTearDown(() {
+      categoryProvider.dispose();
+      entryProvider.dispose();
+      investmentProvider.dispose();
+      walletProvider.dispose();
+      currencyProvider.dispose();
+    });
+
+    Widget wrapForm(ThemeData theme, Widget child) {
+      return MultiProvider(
+        providers: [
+          ChangeNotifierProvider<CategoryProvider>.value(
+            value: categoryProvider,
+          ),
+          ChangeNotifierProvider<EntryProvider>.value(value: entryProvider),
+          ChangeNotifierProvider<InvestmentProvider>.value(
+            value: investmentProvider,
+          ),
+          ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+          ChangeNotifierProvider<CurrencyProvider>.value(
+            value: currencyProvider,
+          ),
+        ],
+        child: MaterialApp(theme: theme, home: child),
+      );
+    }
+
+    // 1. AddEntryScreen in Forest Glass Light
+    await tester.pumpWidget(
+      wrapForm(
+        AppTheme.themeFor(style: AppThemeStyle.forestGlass, isDark: false),
+        const AddEntryScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('New Entry'), findsOneWidget);
+    expect(find.text('Expected Date'), findsOneWidget);
+    expect(find.byKey(const Key('entry_repeat_row')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('entry_repeat_row')));
+    await tester.pumpAndSettle();
+    expect(find.text('Monthly'), findsOneWidget);
+    expect(find.byKey(const Key('entry_expiry_row')), findsOneWidget);
+
+    // 2. AddInvestmentScreen in Black & White Dark
+    await tester.pumpWidget(
+      wrapForm(
+        AppTheme.themeFor(style: AppThemeStyle.monochrome, isDark: true),
+        const AddInvestmentScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('New Investment'), findsOneWidget);
+    expect(find.byKey(const Key('investment_amount_tap')), findsOneWidget);
+    expect(find.text('Invested Date'), findsOneWidget);
+    expect(find.byKey(const Key('investment_expiry_row')), findsOneWidget);
+
+    // 3. AddWalletScreen in Black & White Light
+    await tester.pumpWidget(
+      wrapForm(
+        AppTheme.themeFor(style: AppThemeStyle.monochrome, isDark: false),
+        const AddWalletScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('New Cash Account'), findsOneWidget);
+    expect(find.byKey(const Key('wallet_balance_tap')), findsOneWidget);
+    expect(find.text('Add Account'), findsOneWidget);
   });
 }

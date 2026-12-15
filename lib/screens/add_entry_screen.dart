@@ -9,6 +9,7 @@ import '../theme/app_colors.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/receipt_form_widgets.dart';
 
 class AddEntryScreen extends StatefulWidget {
   final EntryModel? editEntry;
@@ -86,30 +87,9 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                   const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                    ),
-                    child: Row(
-                      children: [
-                        GlassCircleButton(
-                          icon: Icons.arrow_back_rounded,
-                          tooltip: 'Back',
-                          size: 42,
-                          onTap: () => Navigator.pop(context),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Text(
-                          isEditing ? 'Edit Entry' : 'Add Entry',
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
+                  ReceiptHeaderBar(
+                    title: isEditing ? 'Edit Entry' : 'New Entry',
+                    onClose: () => Navigator.pop(context),
                   ),
                   Expanded(
                     child: SingleChildScrollView(
@@ -117,89 +97,123 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                         AppSpacing.lg,
                         AppSpacing.sm,
                         AppSpacing.lg,
-                        AppSpacing.xxl,
+                        AppSpacing.xl,
                       ),
                       child: Form(
                         key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildAmountHeroCard(theme, g, currency),
-                            const SizedBox(height: 16),
-                            _buildLabel(theme, g, 'Title', Icons.title_rounded),
-                            const SizedBox(height: 8),
-                            TextFormField(
-                              controller: _titleController,
-                              decoration: const InputDecoration(
-                                hintText: 'e.g. DBBL FD Interest',
-                              ),
-                              validator: (v) => v == null || v.isEmpty
-                                  ? 'Title is required'
-                                  : null,
-                            ),
-                            const SizedBox(height: 14),
-                            _buildLabel(theme, g, 'Expected Date',
-                                Icons.calendar_today_rounded),
-                            const SizedBox(height: 8),
-                            _buildDatePicker(theme, g),
-                            if (isEditing && widget.editEntry!.isReceived) ...[
-                              const SizedBox(height: 14),
-                              _buildLabel(
+                        child: ReceiptSlipCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildReceiptHeroSection(theme, g, currency),
+                              const DashedReceiptDivider(),
+                              _buildCategorySection(
                                 theme,
                                 g,
-                                'Received Date',
-                                Icons.event_available_rounded,
+                                isDark,
+                                categoryProvider,
                               ),
-                              const SizedBox(height: 8),
-                              _buildReceivedDatePicker(theme, g),
-                            ],
-                            const SizedBox(height: 14),
-                            _buildLabel(
-                                theme, g, 'Category', Icons.category_rounded),
-                            const SizedBox(height: 8),
-                            _buildCategorySelector(
-                                theme, g, isDark, categoryProvider),
-                            const SizedBox(height: 14),
-                            _buildRecurringToggle(theme, g),
-                            if (_isRecurring) ...[
-                              const SizedBox(height: 10),
-                              _buildRecurringTypeSelector(theme, g),
-                              const SizedBox(height: 10),
-                              _buildRecurringExpiryToggle(theme, g),
-                            ],
-                            const SizedBox(height: 14),
-                            _buildLabel(theme, g, 'Notes (Optional)',
-                                Icons.notes_rounded),
-                            const SizedBox(height: 8),
-                            TextFormField(
-                              controller: _notesController,
-                              maxLines: 3,
-                              decoration: const InputDecoration(
-                                hintText: 'Add any notes...',
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 52,
-                              child: FilledButton.icon(
-                                onPressed: _saveEntry,
-                                icon: Icon(isEditing
-                                    ? Icons.save_rounded
-                                    : Icons.add_rounded),
-                                label: Text(
-                                  isEditing ? 'Update Entry' : 'Add Entry',
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                              const DashedReceiptDivider(),
+                              ReceiptKeyValueRow(
+                                label: 'Expected Date',
+                                onTap: _pickDate,
+                                showChevron: true,
+                                value: Text(
+                                  DateFormat('EEE, MMM d, yyyy')
+                                      .format(_selectedDate),
                                 ),
                               ),
-                            ),
-                          ],
+                              if (isEditing && widget.editEntry!.isReceived)
+                                ReceiptKeyValueRow(
+                                  label: 'Received Date',
+                                  onTap: _pickReceivedDate,
+                                  showChevron: true,
+                                  value: Text(
+                                    DateFormat('EEE, MMM d, yyyy')
+                                        .format(_receivedDate ?? DateTime.now()),
+                                    style: TextStyle(
+                                      color:
+                                          g.isMinimal ? g.textPrimary : g.success,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ReceiptKeyValueRow(
+                                rowKey: const Key('entry_repeat_row'),
+                                label: 'Repeat',
+                                onTap: () => setState(
+                                  () => _isRecurring = !_isRecurring,
+                                ),
+                                showBottomBorder: true,
+                                value: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _isRecurring ? 'Auto-repeat' : 'One-time',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: _isRecurring
+                                            ? g.primary
+                                            : g.textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Switch(
+                                      value: _isRecurring,
+                                      onChanged: (v) =>
+                                          setState(() => _isRecurring = v),
+                                      activeThumbColor: g.primary,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              AnimatedSize(
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOutCubic,
+                                alignment: Alignment.topCenter,
+                                child: _isRecurring
+                                    ? Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          _buildFrequencyStrip(theme, g),
+                                          ReceiptExpiryRow(
+                                            rowKey: const Key('entry_expiry_row'),
+                                            label: 'Expiry Date',
+                                            date: _hasRecurringEndDate
+                                                ? _recurringEndDate
+                                                : null,
+                                            formattedDate:
+                                                _recurringEndDate != null
+                                                    ? DateFormat('MMM d, yyyy')
+                                                        .format(
+                                                            _recurringEndDate!)
+                                                    : null,
+                                            onPick: _pickRecurringEndDate,
+                                            onClear: () => setState(() {
+                                              _hasRecurringEndDate = false;
+                                              _recurringEndDate = null;
+                                            }),
+                                          ),
+                                        ],
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              _buildNotesSection(theme, g),
+                            ],
+                          ),
                         ),
                       ),
                     ),
+                  ),
+                  ReceiptPrimaryButton(
+                    label: isEditing ? 'Update Entry' : 'Add Entry',
+                    icon: isEditing ? Icons.save_rounded : Icons.add_rounded,
+                    onPressed: _saveEntry,
                   ),
                 ],
               ),
@@ -210,368 +224,215 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     );
   }
 
-  Widget _buildAmountHeroCard(
+  Widget _buildReceiptHeroSection(
     ThemeData theme,
     GlassTokens g,
     CurrencyProvider currency,
   ) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: 14,
-      ),
-      decoration: BoxDecoration(
-        color: g.glassFillElevated,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(
-          color: g.primary.withValues(alpha: 0.35),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: g.glassShadow,
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Text(
-            'EXPECTED AMOUNT (${currency.symbol})',
-            style: theme.textTheme.labelSmall?.copyWith(
-              letterSpacing: 1.4,
-              fontWeight: FontWeight.w700,
-              color: g.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          TextFormField(
-            controller: _amountController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 30,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.9,
-              color: g.textPrimary,
-            ),
-            decoration: InputDecoration(
-              hintText: '${currency.symbol}0',
-              hintStyle: TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.w900,
-                color: g.textSecondary.withValues(alpha: 0.45),
-              ),
-              filled: false,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              errorBorder: InputBorder.none,
-              focusedErrorBorder: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(vertical: 4),
-            ),
-            validator: (v) {
-              final raw = (v ?? '').trim().replaceAll(',', '');
-              if (raw.isEmpty) {
-                return 'Amount is required';
-              }
-              final parsed = double.tryParse(raw);
-              if (parsed == null || parsed <= 0) {
-                return 'Invalid amount';
-              }
-              return null;
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLabel(
-      ThemeData theme, GlassTokens g, String text, IconData icon) {
-    return Row(
+    return Column(
       children: [
-        Icon(icon, size: 16, color: g.textSecondary),
-        const SizedBox(width: 6),
-        Text(text, style: theme.textTheme.labelLarge),
+        Text(
+          'EXPECTED AMOUNT (${currency.symbol})',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.labelSmall?.copyWith(
+            letterSpacing: 1.4,
+            fontWeight: FontWeight.w700,
+            color: g.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _amountController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 34,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -1.0,
+            color: g.textPrimary,
+          ),
+          decoration: receiptBorderlessDecoration(
+            hintText: '${currency.symbol}0',
+            hintStyle: TextStyle(
+              fontSize: 34,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -1.0,
+              color: g.textSecondary.withValues(alpha: 0.4),
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 2),
+          ),
+          validator: (v) {
+            final raw = (v ?? '').trim().replaceAll(',', '');
+            if (raw.isEmpty) {
+              return 'Amount is required';
+            }
+            final parsed = double.tryParse(raw);
+            if (parsed == null || parsed <= 0) {
+              return 'Invalid amount';
+            }
+            return null;
+          },
+        ),
+        const SizedBox(height: 4),
+        TextFormField(
+          controller: _titleController,
+          textAlign: TextAlign.center,
+          textCapitalization: TextCapitalization.sentences,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: g.textPrimary,
+          ),
+          decoration: receiptBorderlessDecoration(
+            hintText: 'Title (e.g. DBBL FD Interest)',
+            hintStyle: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+              color: g.textSecondary.withValues(alpha: 0.65),
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 4),
+          ),
+          validator: (v) =>
+              v == null || v.trim().isEmpty ? 'Title is required' : null,
+        ),
       ],
     );
   }
 
-  Widget _buildDatePicker(ThemeData theme, GlassTokens g) {
-    return GlassContainer(
-      borderRadius: AppRadius.md,
-      blur: 0,
-      elevated: true,
-      onTap: _pickDate,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      child: Row(
-        children: [
-          Icon(Icons.calendar_month_rounded, color: g.primary),
-          const SizedBox(width: 12),
-          Text(
-            DateFormat('EEEE, dd MMMM yyyy').format(_selectedDate),
-            style: theme.textTheme.bodyLarge,
-          ),
-          const Spacer(),
-          Icon(Icons.arrow_forward_ios_rounded,
-              size: 16, color: g.textSecondary),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildReceivedDatePicker(ThemeData theme, GlassTokens g) {
-    final displayDate = _receivedDate ?? DateTime.now();
-    return GlassContainer(
-      borderRadius: AppRadius.md,
-      blur: 0,
-      elevated: true,
-      onTap: _pickReceivedDate,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      child: Row(
-        children: [
-          Icon(Icons.event_available_rounded, color: g.success),
-          const SizedBox(width: 12),
-          Text(
-            DateFormat('EEEE, dd MMMM yyyy').format(displayDate),
-            style: theme.textTheme.bodyLarge,
-          ),
-          const Spacer(),
-          Icon(Icons.arrow_forward_ios_rounded,
-              size: 16, color: g.textSecondary),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCategorySelector(
+  Widget _buildCategorySection(
     ThemeData theme,
     GlassTokens g,
     bool isDark,
     CategoryProvider categoryProvider,
   ) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: categoryProvider.categories.map((cat) {
-        final isSelected = _selectedType == cat.name;
-        final rawColor = Color(
-          int.parse(cat.color.replaceFirst('#', '0xFF')),
-        );
-        final color = AppColors.adaptiveColor(rawColor, isDark);
-        final selectedBg = g.isMinimal
-            ? g.primary
-            : color.withValues(alpha: isDark ? 0.24 : 0.16);
-        final selectedBorder = g.isMinimal ? g.primary : color;
-        final selectedFg = g.isMinimal ? g.onPrimary : color;
-
-        return GlassContainer(
-          borderRadius: AppRadius.pill,
-          blur: 0,
-          elevated: isSelected,
-          fillColor: isSelected ? selectedBg : g.glassFill,
-          borderColor: isSelected ? selectedBorder : g.glassBorder,
-          onTap: () {
-            setState(() {
-              _selectedType = cat.name;
-              _selectedCategoryId = cat.id;
-            });
-          },
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'CATEGORY',
+          style: theme.textTheme.labelSmall?.copyWith(
+            letterSpacing: 1.2,
+            fontWeight: FontWeight.w700,
+            color: g.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
           child: Row(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                _getCategoryIcon(cat.icon),
-                size: 17,
-                color: isSelected ? selectedFg : g.textSecondary,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                cat.name,
-                style: TextStyle(
-                  color: isSelected ? selectedFg : g.textPrimary,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
-        );
-      }).toList(),
-    );
-  }
+              for (var i = 0; i < categoryProvider.categories.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Builder(
+                  builder: (context) {
+                    final cat = categoryProvider.categories[i];
+                    final isSelected = _selectedType == cat.name;
+                    final rawColor = Color(
+                      int.parse(cat.color.replaceFirst('#', '0xFF')),
+                    );
+                    final color = AppColors.adaptiveColor(rawColor, isDark);
 
-  Widget _buildRecurringToggle(ThemeData theme, GlassTokens g) {
-    return GlassContainer(
-      borderRadius: AppRadius.md,
-      blur: 0,
-      elevated: true,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          Icon(
-            Icons.repeat_rounded,
-            color: _isRecurring ? g.primary : g.textSecondary,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Recurring',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  'Auto-create next entry when received',
-                  style: theme.textTheme.bodySmall,
+                    return ReceiptChoiceChip(
+                      label: cat.name,
+                      icon: _getCategoryIcon(cat.icon),
+                      iconColor: g.textSecondary,
+                      accentColor: color,
+                      selected: isSelected,
+                      onTap: () {
+                        setState(() {
+                          _selectedType = cat.name;
+                          _selectedCategoryId = cat.id;
+                        });
+                      },
+                    );
+                  },
                 ),
               ],
-            ),
+            ],
           ),
-          Switch(
-            value: _isRecurring,
-            onChanged: (v) => setState(() => _isRecurring = v),
-            activeThumbColor: g.primary,
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildRecurringTypeSelector(ThemeData theme, GlassTokens g) {
-    final types = [
+  Widget _buildFrequencyStrip(ThemeData theme, GlassTokens g) {
+    const types = [
       {'value': 'monthly', 'label': 'Monthly'},
       {'value': 'quarterly', 'label': 'Quarterly'},
       {'value': 'half_yearly', 'label': 'Half Yearly'},
       {'value': 'yearly', 'label': 'Yearly'},
     ];
 
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: types.map((t) {
-        final value = t['value'] as String;
-        final label = t['label'] as String;
-        final isSelected = _recurringType == value;
-
-        return GlassContainer(
-          borderRadius: AppRadius.pill,
-          blur: 0,
-          elevated: isSelected,
-          fillColor: isSelected ? g.primarySoft : g.glassFill,
-          borderColor: isSelected ? g.primary : g.glassBorder,
-          onTap: () => setState(() => _recurringType = value),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: isSelected ? g.primary : g.textPrimary,
-              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-              fontSize: 13,
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildRecurringExpiryToggle(ThemeData theme, GlassTokens g) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        GlassContainer(
-          borderRadius: AppRadius.md,
-          blur: 0,
-          elevated: true,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            children: [
-              Icon(
-                Icons.event_busy_rounded,
-                color: _hasRecurringEndDate ? g.primary : g.textSecondary,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Set Expiry Date',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      'Stop recurring after a certain date',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              Switch(
-                value: _hasRecurringEndDate,
-                onChanged: (v) {
-                  setState(() {
-                    _hasRecurringEndDate = v;
-                    if (v && _recurringEndDate == null) {
-                      _recurringEndDate =
-                          DateTime.now().add(const Duration(days: 180));
-                    }
-                  });
-                },
-                activeThumbColor: g.primary,
-              ),
-            ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: g.border.withValues(alpha: 0.45),
+            width: 0.8,
           ),
         ),
-        if (_hasRecurringEndDate) ...[
-          const SizedBox(height: 10),
-          GlassContainer(
-            borderRadius: AppRadius.md,
-            blur: 0,
-            elevated: true,
-            borderColor: g.primary.withValues(alpha: 0.45),
-            onTap: () async {
-              final firstAllowed = DateTime(2020);
-              final candidate = _recurringEndDate ?? DateTime.now();
-              final safeInitial =
-                  candidate.isBefore(firstAllowed) ? firstAllowed : candidate;
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: safeInitial,
-                firstDate: firstAllowed,
-                lastDate: DateTime(2100),
-              );
-              if (picked != null && mounted) {
-                setState(() => _recurringEndDate = picked);
-              }
-            },
-            padding: const EdgeInsets.all(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Frequency',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: g.textSecondary,
+              fontWeight: FontWeight.w500,
+              fontSize: 13.5,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                Icon(Icons.date_range_rounded, color: g.primary),
-                const SizedBox(width: 12),
-                Text('Ends on: ', style: theme.textTheme.titleSmall),
-                Text(
-                  _recurringEndDate != null
-                      ? DateFormat('MMM d, yyyy').format(_recurringEndDate!)
-                      : 'Select Date',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: g.primary,
-                    fontWeight: FontWeight.w800,
+                for (var i = 0; i < types.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  ReceiptChoiceChip(
+                    label: types[i]['label']!,
+                    selected: _recurringType == types[i]['value'],
+                    onTap: () => setState(
+                      () => _recurringType = types[i]['value'],
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildNotesSection(ThemeData theme, GlassTokens g) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'NOTES',
+          style: theme.textTheme.labelSmall?.copyWith(
+            letterSpacing: 1.2,
+            fontWeight: FontWeight.w700,
+            color: g.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _notesController,
+          maxLines: 3,
+          minLines: 1,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: g.textPrimary,
+          ),
+          decoration: receiptBorderlessDecoration(
+            hintText: 'Add optional notes...',
+            hintStyle: theme.textTheme.bodyMedium?.copyWith(
+              color: g.textSecondary.withValues(alpha: 0.6),
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 4),
+          ),
+        ),
       ],
     );
   }
@@ -621,6 +482,26 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     );
     if (picked != null && mounted) {
       setState(() => _receivedDate = picked);
+    }
+  }
+
+  Future<void> _pickRecurringEndDate() async {
+    final firstAllowed = DateTime(2020);
+    final candidate =
+        _recurringEndDate ?? DateTime.now().add(const Duration(days: 180));
+    final safeInitial =
+        candidate.isBefore(firstAllowed) ? firstAllowed : candidate;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: safeInitial,
+      firstDate: firstAllowed,
+      lastDate: DateTime(2100),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _hasRecurringEndDate = true;
+        _recurringEndDate = picked;
+      });
     }
   }
 

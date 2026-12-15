@@ -8,6 +8,7 @@ import '../theme/glass_tokens.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/calculator_keyboard.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/receipt_form_widgets.dart';
 import 'add_investment_screen.dart';
 
 /// Add or edit a liquid cash account (Bank, bKash, Nagad, Cash, custom).
@@ -364,42 +365,18 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
                   const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                    ),
-                    child: Row(
-                      children: [
-                        GlassCircleButton(
-                          icon: Icons.arrow_back_rounded,
-                          tooltip: 'Back',
-                          size: 42,
-                          onTap: () => Navigator.pop(context),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Text(
-                            isEditing
-                                ? 'Edit Cash Account'
-                                : 'Add Cash Account',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        if (isEditing)
-                          GlassCircleButton(
+                  ReceiptHeaderBar(
+                    title: isEditing ? 'Edit Cash Account' : 'New Cash Account',
+                    onClose: () => Navigator.pop(context),
+                    trailing: isEditing
+                        ? GlassCircleButton(
                             icon: Icons.delete_outline_rounded,
-                            iconColor: g.danger,
+                            iconColor: g.isMinimal ? g.textPrimary : g.danger,
                             tooltip: 'Delete Cash Account',
-                            size: 42,
+                            size: 40,
                             onTap: _confirmDelete,
-                          ),
-                      ],
-                    ),
+                          )
+                        : null,
                   ),
                   Expanded(
                     child: SingleChildScrollView(
@@ -407,75 +384,29 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
                         AppSpacing.lg,
                         AppSpacing.sm,
                         AppSpacing.lg,
-                        AppSpacing.xxl,
+                        AppSpacing.xl,
                       ),
                       child: Form(
                         key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildBalanceHeroCard(
-                              theme,
-                              g,
-                              currency,
-                            ),
-                            const SizedBox(height: 16),
-                            _buildLabel(theme, g, 'Account Type',
-                                Icons.account_balance_wallet_rounded),
-                            const SizedBox(height: 8),
-                            _buildTypeSelector(theme, g, isDark, types),
-                            const SizedBox(height: 14),
-                            _buildLabel(theme, g, 'Title', Icons.title_rounded),
-                            const SizedBox(height: 8),
-                            TextFormField(
-                              controller: _titleController,
-                              textCapitalization: TextCapitalization.sentences,
-                              decoration: const InputDecoration(
-                                hintText:
-                                    'e.g. Dutch-Bangla Bank, Personal bKash, Wallet',
-                              ),
-                              validator: (v) => v == null || v.trim().isEmpty
-                                  ? 'Title is required'
-                                  : null,
-                            ),
-                            const SizedBox(height: 14),
-                            _buildLabel(theme, g, 'Notes (Optional)',
-                                Icons.notes_rounded),
-                            const SizedBox(height: 8),
-                            TextFormField(
-                              controller: _notesController,
-                              maxLines: 3,
-                              decoration: const InputDecoration(
-                                hintText:
-                                    'e.g. Spending budget, emergency cash...',
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 52,
-                              child: FilledButton.icon(
-                                onPressed: _save,
-                                icon: Icon(
-                                  isEditing
-                                      ? Icons.save_rounded
-                                      : Icons.add_rounded,
-                                ),
-                                label: Text(
-                                  isEditing
-                                      ? 'Update Account'
-                                      : 'Add Account',
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                        child: ReceiptSlipCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildReceiptHeroSection(theme, g, currency),
+                              const DashedReceiptDivider(),
+                              _buildTypeSection(theme, g, isDark, types),
+                              const DashedReceiptDivider(),
+                              _buildNotesSection(theme, g),
+                            ],
+                          ),
                         ),
                       ),
                     ),
+                  ),
+                  ReceiptPrimaryButton(
+                    label: isEditing ? 'Update Account' : 'Add Account',
+                    icon: isEditing ? Icons.save_rounded : Icons.add_rounded,
+                    onPressed: _save,
                   ),
                 ],
               ),
@@ -486,84 +417,7 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
     );
   }
 
-  Widget _buildLabel(
-      ThemeData theme, GlassTokens g, String text, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: g.textSecondary),
-        const SizedBox(width: 6),
-        Text(text, style: theme.textTheme.labelLarge),
-      ],
-    );
-  }
-
-  Widget _buildTypeSelector(
-    ThemeData theme,
-    GlassTokens g,
-    bool isDark,
-    List<WalletTypePreset> types,
-  ) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        ...types.map((preset) {
-          final isSelected = _selectedType.trim().toLowerCase() ==
-              preset.name.trim().toLowerCase();
-          final color = AppColors.adaptiveColor(preset.displayColor, isDark);
-          final selectedBg = g.isMinimal
-              ? g.primary
-              : color.withValues(alpha: isDark ? 0.24 : 0.16);
-          final selectedBorder = g.isMinimal ? g.primary : color;
-          final selectedFg = g.isMinimal ? g.onPrimary : color;
-
-          return GlassContainer(
-            borderRadius: AppRadius.pill,
-            blur: 0,
-            elevated: isSelected,
-            fillColor: isSelected ? selectedBg : g.glassFill,
-            borderColor: isSelected ? selectedBorder : g.glassBorder,
-            onTap: () {
-              setState(() {
-                _selectedType = preset.name;
-                _selectedIcon = preset.icon;
-                _selectedColor = preset.color;
-              });
-            },
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  WalletModel.iconDataFor(preset.icon),
-                  size: 17,
-                  color: isSelected ? selectedFg : g.textSecondary,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  preset.name,
-                  style: TextStyle(
-                    color: isSelected ? selectedFg : g.textPrimary,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }),
-        GlassPillButton(
-          icon: Icons.add_rounded,
-          label: 'Custom',
-          iconColor: g.primary,
-          selected: true,
-          onTap: () => _showCustomTypeDialog(context),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBalanceHeroCard(
+  Widget _buildReceiptHeroSection(
     ThemeData theme,
     GlassTokens g,
     CurrencyProvider currency,
@@ -573,166 +427,212 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
     final isAdded = editDiff > 0;
     final hasAmount = _balance > 0 || isEditing;
 
-    return FormField<double>(
-      initialValue: _balance,
-      validator: (val) {
-        final v = val ?? _balance;
-        if (v < 0) return 'Balance cannot be negative';
-        return null;
-      },
-      builder: (fieldState) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: g.glassFillElevated,
-                borderRadius: BorderRadius.circular(AppRadius.xl),
-                border: Border.all(
-                  color: fieldState.hasError
-                      ? g.danger
-                      : g.primary.withValues(alpha: 0.35),
-                  width: 1.2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: g.glassShadow,
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  onTap: () => _openCalculator(currency, fieldState),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                      vertical: 14,
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          'AVAILABLE BALANCE',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            letterSpacing: 1.4,
-                            fontWeight: FontWeight.w700,
-                            color: g.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            hasAmount
-                                ? formatInvestmentAmount(currency, _balance)
-                                : '${currency.symbol}0',
-                            style: TextStyle(
-                              fontSize: 30,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.9,
-                              color: hasAmount
-                                  ? g.textPrimary
-                                  : g.textSecondary.withValues(alpha: 0.55),
+    return Column(
+      children: [
+        FormField<double>(
+          initialValue: _balance,
+          validator: (val) {
+            final v = val ?? _balance;
+            if (v < 0) return 'Balance cannot be negative';
+            return null;
+          },
+          builder: (fieldState) {
+            return Column(
+              children: [
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: const Key('wallet_balance_tap'),
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _openCalculator(currency, fieldState),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      decoration: fieldState.hasError
+                          ? BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: g.danger.withValues(alpha: 0.7),
+                              ),
+                            )
+                          : null,
+                      child: Column(
+                        children: [
+                          Text(
+                            'AVAILABLE BALANCE',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              letterSpacing: 1.4,
+                              fontWeight: FontWeight.w700,
+                              color: g.textSecondary,
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: g.primarySoft,
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                            border: Border.all(
-                              color: g.primary.withValues(alpha: 0.35),
+                          const SizedBox(height: 4),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              hasAmount
+                                  ? formatInvestmentAmount(currency, _balance)
+                                  : '${currency.symbol}0',
+                              style: TextStyle(
+                                fontSize: 34,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -1.0,
+                                color: hasAmount
+                                    ? g.textPrimary
+                                    : g.textSecondary.withValues(alpha: 0.45),
+                              ),
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.calculate_rounded,
-                                size: 15,
-                                color: g.primary,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Tap to calculate (+/-)',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: g.primary,
-                                ),
-                              ),
-                            ],
+                          const SizedBox(height: 8),
+                          const ReceiptHeroCalculatorBadge(
+                            label: 'Tap to calculate (+/-)',
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (fieldState.hasError) ...[
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.only(left: 12),
-                child: Text(
-                  fieldState.errorText!,
-                  style: TextStyle(color: g.danger, fontSize: 12),
-                ),
-              ),
-            ],
-            if (hasEditDelta) ...[
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: (isAdded ? g.success : g.danger)
-                      .withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: (isAdded ? g.success : g.danger)
-                        .withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      isAdded
-                          ? Icons.add_circle_outline_rounded
-                          : Icons.remove_circle_outline_rounded,
-                      size: 18,
-                      color: isAdded ? g.success : g.danger,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        isAdded
-                            ? 'Added ${formatInvestmentAmount(currency, editDiff.abs())} · New balance: ${formatInvestmentAmount(currency, _balance)}'
-                            : 'Removed ${formatInvestmentAmount(currency, editDiff.abs())} · New balance: ${formatInvestmentAmount(currency, _balance)}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: isAdded ? g.success : g.danger,
-                        ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
+                if (fieldState.hasError) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    fieldState.errorText!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: g.danger, fontSize: 12),
+                  ),
+                ],
+                if (hasEditDelta) ...[
+                  const SizedBox(height: 10),
+                  ReceiptEditDeltaPill(
+                    isAdded: isAdded,
+                    message: isAdded
+                        ? 'Added ${formatInvestmentAmount(currency, editDiff.abs())} · New balance: ${formatInvestmentAmount(currency, _balance)}'
+                        : 'Removed ${formatInvestmentAmount(currency, editDiff.abs())} · New balance: ${formatInvestmentAmount(currency, _balance)}',
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: _titleController,
+          textAlign: TextAlign.center,
+          textCapitalization: TextCapitalization.sentences,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: g.textPrimary,
+          ),
+          decoration: receiptBorderlessDecoration(
+            hintText: 'Title (e.g. Dutch-Bangla Bank, Personal bKash, Wallet)',
+            hintStyle: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+              color: g.textSecondary.withValues(alpha: 0.65),
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 4),
+          ),
+          validator: (v) =>
+              v == null || v.trim().isEmpty ? 'Title is required' : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTypeSection(
+    ThemeData theme,
+    GlassTokens g,
+    bool isDark,
+    List<WalletTypePreset> types,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'ACCOUNT TYPE',
+          style: theme.textTheme.labelSmall?.copyWith(
+            letterSpacing: 1.2,
+            fontWeight: FontWeight.w700,
+            color: g.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (var i = 0; i < types.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Builder(
+                  builder: (context) {
+                    final preset = types[i];
+                    final isSelected = _selectedType.trim().toLowerCase() ==
+                        preset.name.trim().toLowerCase();
+                    final color = AppColors.adaptiveColor(
+                      preset.displayColor,
+                      isDark,
+                    );
+
+                    return ReceiptChoiceChip(
+                      label: preset.name,
+                      icon: WalletModel.iconDataFor(preset.icon),
+                      iconColor: g.textSecondary,
+                      accentColor: color,
+                      selected: isSelected,
+                      onTap: () {
+                        setState(() {
+                          _selectedType = preset.name;
+                          _selectedIcon = preset.icon;
+                          _selectedColor = preset.color;
+                        });
+                      },
+                    );
+                  },
+                ),
+              ],
+              const SizedBox(width: 8),
+              ReceiptChoiceChip(
+                label: 'Custom',
+                icon: Icons.add_rounded,
+                iconColor: g.isMinimal ? g.textPrimary : g.primary,
+                selected: false,
+                onTap: () => _showCustomTypeDialog(context),
               ),
             ],
-          ],
-        );
-      },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNotesSection(ThemeData theme, GlassTokens g) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'NOTES',
+          style: theme.textTheme.labelSmall?.copyWith(
+            letterSpacing: 1.2,
+            fontWeight: FontWeight.w700,
+            color: g.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _notesController,
+          maxLines: 3,
+          minLines: 1,
+          style: theme.textTheme.bodyMedium?.copyWith(color: g.textPrimary),
+          decoration: receiptBorderlessDecoration(
+            hintText: 'e.g. Spending budget, emergency cash...',
+            hintStyle: theme.textTheme.bodyMedium?.copyWith(
+              color: g.textSecondary.withValues(alpha: 0.6),
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 4),
+          ),
+        ),
+      ],
     );
   }
 }
