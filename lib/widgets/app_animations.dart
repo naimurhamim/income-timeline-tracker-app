@@ -336,10 +336,17 @@ class AnimatedCurrencyText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final resolvedStyle = (style ?? const TextStyle()).copyWith(
+      fontFeatures: [
+        ...?style?.fontFeatures,
+        const ui.FontFeature.tabularFigures(),
+      ],
+    );
+
     if (MediaQuery.disableAnimationsOf(context)) {
       return Text(
         formatter(value),
-        style: style,
+        style: resolvedStyle,
         textAlign: textAlign,
         maxLines: maxLines,
         overflow: overflow,
@@ -353,7 +360,7 @@ class AnimatedCurrencyText extends StatelessWidget {
       builder: (context, animatedValue, _) {
         return Text(
           formatter(animatedValue),
-          style: style,
+          style: resolvedStyle,
           textAlign: textAlign,
           maxLines: maxLines,
           overflow: overflow,

@@ -1286,4 +1286,29 @@ void main() {
     expect(midRadius, greaterThan(startRadius));
     expect(midRadius, lessThan(maxRadius));
   });
+
+  test('AppTheme applies Space Grotesk with Bengali fallback and tabular figures across styles',
+      () {
+    final forestLight = AppTheme.themeFor(
+      style: AppThemeStyle.forestGlass,
+      isDark: false,
+    );
+    final monoDark = AppTheme.themeFor(
+      style: AppThemeStyle.monochrome,
+      isDark: true,
+    );
+
+    for (final theme in [forestLight, monoDark]) {
+      for (final slot in [
+        theme.textTheme.displayLarge,
+        theme.textTheme.headlineSmall,
+        theme.textTheme.bodyMedium,
+      ]) {
+        expect(slot, isNotNull);
+        expect(slot!.fontFamily, contains('SpaceGrotesk'));
+        expect(slot.fontFamilyFallback, contains('Noto Sans Bengali'));
+        expect(slot.fontFeatures, contains(const FontFeature.tabularFigures()));
+      }
+    }
+  });
 }

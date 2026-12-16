@@ -9,35 +9,47 @@ class AppTheme {
     'sans-serif',
   ];
 
+  static TextStyle _spaceStyle(
+    double size,
+    FontWeight weight,
+    Color color, {
+    double? letterSpacing,
+  }) {
+    final baseStyle = GoogleFonts.spaceGrotesk(
+      fontSize: size,
+      fontWeight: weight,
+      color: color,
+      letterSpacing: letterSpacing,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return baseStyle.copyWith(
+      fontFamilyFallback: [
+        ...?baseStyle.fontFamilyFallback,
+        ..._fontFallback,
+      ],
+    );
+  }
+
   static TextTheme _buildTextTheme(TextTheme base, {required GlassTokens g}) {
     final primaryColor = g.textPrimary;
     final secondaryColor = g.textSecondary;
 
-    TextStyle s(double size, FontWeight weight, Color color,
-        {double? letterSpacing}) {
-      return TextStyle(
-        fontSize: size,
-        fontWeight: weight,
-        color: color,
-        letterSpacing: letterSpacing,
-        fontFamilyFallback: _fontFallback,
-      );
-    }
-
-    return GoogleFonts.plusJakartaSansTextTheme(base).copyWith(
-      displayLarge: s(32, FontWeight.w800, primaryColor, letterSpacing: -0.5),
-      displayMedium: s(28, FontWeight.w700, primaryColor, letterSpacing: -0.3),
-      headlineLarge: s(24, FontWeight.w700, primaryColor),
-      headlineMedium: s(20, FontWeight.w600, primaryColor),
-      titleLarge: s(18, FontWeight.w600, primaryColor),
-      titleMedium: s(16, FontWeight.w500, primaryColor),
-      titleSmall: s(14, FontWeight.w600, primaryColor),
-      bodyLarge: s(16, FontWeight.w400, primaryColor),
-      bodyMedium: s(14, FontWeight.w400, secondaryColor),
-      bodySmall: s(12, FontWeight.w400, secondaryColor),
-      labelLarge: s(14, FontWeight.w600, primaryColor),
-      labelMedium: s(12, FontWeight.w500, secondaryColor),
-      labelSmall: s(11, FontWeight.w500, secondaryColor),
+    return GoogleFonts.spaceGroteskTextTheme(base).copyWith(
+      displayLarge: _spaceStyle(32, FontWeight.w800, primaryColor, letterSpacing: -0.5),
+      displayMedium: _spaceStyle(28, FontWeight.w700, primaryColor, letterSpacing: -0.3),
+      displaySmall: _spaceStyle(26, FontWeight.w700, primaryColor),
+      headlineLarge: _spaceStyle(24, FontWeight.w700, primaryColor),
+      headlineMedium: _spaceStyle(20, FontWeight.w600, primaryColor),
+      headlineSmall: _spaceStyle(22, FontWeight.w700, primaryColor),
+      titleLarge: _spaceStyle(18, FontWeight.w600, primaryColor),
+      titleMedium: _spaceStyle(16, FontWeight.w500, primaryColor),
+      titleSmall: _spaceStyle(14, FontWeight.w600, primaryColor),
+      bodyLarge: _spaceStyle(16, FontWeight.w400, primaryColor),
+      bodyMedium: _spaceStyle(14, FontWeight.w400, secondaryColor),
+      bodySmall: _spaceStyle(12, FontWeight.w400, secondaryColor),
+      labelLarge: _spaceStyle(14, FontWeight.w600, primaryColor),
+      labelMedium: _spaceStyle(12, FontWeight.w500, secondaryColor),
+      labelSmall: _spaceStyle(11, FontWeight.w500, secondaryColor),
     );
   }
 
@@ -47,11 +59,18 @@ class AppTheme {
     required bool isDark,
   }) {
     final g = GlassTokens.forStyle(style, isDark: isDark);
+    final defaultFont = GoogleFonts.spaceGrotesk();
+    final mergedFallback = [
+      ...?defaultFont.fontFamilyFallback,
+      ..._fontFallback,
+    ];
     final base = ThemeData(
       useMaterial3: true,
       brightness: isDark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: g.bg,
       primaryColor: g.primary,
+      fontFamily: defaultFont.fontFamily,
+      fontFamilyFallback: mergedFallback,
       colorScheme: isDark
           ? ColorScheme.dark(
               primary: g.primary,
@@ -77,6 +96,7 @@ class AppTheme {
 
     return base.copyWith(
       textTheme: textTheme,
+      primaryTextTheme: textTheme,
       extensions: [g],
       cardTheme: CardThemeData(
         color: g.glassFill,
@@ -120,7 +140,10 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(inputRadius),
           ),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
