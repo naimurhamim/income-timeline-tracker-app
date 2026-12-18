@@ -8,6 +8,7 @@ import '../providers/category_provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
 import '../widgets/entry_list_tile.dart';
@@ -25,6 +26,7 @@ class EntriesScreen extends StatefulWidget {
 
 class EntriesScreenState extends State<EntriesScreen>
     with SingleTickerProviderStateMixin {
+  final _filterButtonKey = GlobalKey();
   late TabController _tabController;
   final _searchController = TextEditingController();
   bool _isSearching = false;
@@ -132,35 +134,23 @@ class EntriesScreenState extends State<EntriesScreen>
                         },
                       ),
                       const SizedBox(width: AppSpacing.xs),
-                      PopupMenuButton<String>(
-                        tooltip: 'Filter by type',
-                        onSelected: (value) {
-                          if (value == 'all') {
-                            entryProvider.setFilterType(null);
-                          } else {
-                            entryProvider.setFilterType(value);
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          const PopupMenuItem(
-                            value: 'all',
-                            child: Text('All Types'),
-                          ),
-                          ...categoryProvider.categories.map(
-                            (cat) => PopupMenuItem(
-                              value: cat.name,
-                              child: Text(cat.name),
-                            ),
-                          ),
-                        ],
+                      Tooltip(
+                        message: 'Filter by type',
                         child: GlassContainer(
+                          key: const Key('entries_filter_button'),
                           borderRadius: AppRadius.pill,
                           blur: 0,
                           elevated: true,
                           borderColor: entryProvider.filterType != null
                               ? g.primary
                               : g.glassBorder,
+                          onTap: () => _showFilterPopup(
+                            context,
+                            entryProvider: entryProvider,
+                            categoryProvider: categoryProvider,
+                          ),
                           child: SizedBox(
+                            key: _filterButtonKey,
                             width: 42,
                             height: 42,
                             child: Icon(
@@ -367,7 +357,7 @@ class EntriesScreenState extends State<EntriesScreen>
                             children: [
                               Text(
                                 provider.filterType!,
-                                style: TextStyle(
+                                style: AppTheme.font(
                                   color: g.primary,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -401,7 +391,7 @@ class EntriesScreenState extends State<EntriesScreen>
                       ),
                       child: Text(
                         'Total ${currencyFormat.format(totalAmount)}',
-                        style: TextStyle(
+                        style: AppTheme.font(
                           color: g.primary,
                           fontWeight: FontWeight.w800,
                           fontSize: 12.5,
@@ -501,9 +491,147 @@ class EntriesScreenState extends State<EntriesScreen>
     );
   }
 
+  void _showFilterPopup(
+    BuildContext context, {
+    required EntryProvider entryProvider,
+    required CategoryProvider categoryProvider,
+  }) {
+    final anchorRect = rectFromKey(_filterButtonKey);
+    final screenSize = MediaQuery.sizeOf(context);
+    final top = (anchorRect?.bottom ?? 96) + 8;
+    final right = anchorRect != null
+        ? (screenSize.width - anchorRect.right).clamp(12.0, screenSize.width)
+        : 20.0;
+    final selectedFilter = entryProvider.filterType;
+    final options = <({String? value, String label})>[
+      (value: null, label: 'All Types'),
+      for (final cat in categoryProvider.categories)
+        (value: cat.name, label: cat.name),
+    ];
+
+    showAppAnchoredPopup<void>(
+      context: context,
+      scaleAlignment: Alignment.topRight,
+      builder: (popupCtx) {
+        final g = popupCtx.glass;
+        return Stack(
+          children: [
+            Positioned(
+              top: top,
+              right: right,
+              child: Material(
+                type: MaterialType.transparency,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 196,
+                    maxWidth: 260,
+                    maxHeight: 340,
+                  ),
+                  child: Container(
+                    key: const Key('entries_filter_popup'),
+                    decoration: BoxDecoration(
+                      color: g.surface,
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      border: Border.all(color: g.glassBorder),
+                      boxShadow: [
+                        BoxShadow(
+                          color: g.glassShadow,
+                          blurRadius: 22,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(6),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final opt in options)
+                              Builder(
+                                builder: (_) {
+                                  final isSelected =
+                                      selectedFilter == opt.value;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 2),
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.md,
+                                        ),
+                                        onTap: () {
+                                          entryProvider
+                                              .setFilterType(opt.value);
+                                          Navigator.pop(popupCtx);
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 10,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isSelected
+                                                ? g.primarySoft
+                                                : Colors.transparent,
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadius.md,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  opt.label,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: AppTheme.font(
+                                                    fontSize: 13.5,
+                                                    fontWeight: isSelected
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w500,
+                                                    color: isSelected
+                                                        ? g.primary
+                                                        : g.textPrimary,
+                                                  ),
+                                                ),
+                                              ),
+                                              if (isSelected) ...[
+                                                const SizedBox(width: 8),
+                                                Icon(
+                                                  Icons.check_circle_rounded,
+                                                  size: 17,
+                                                  color: g.primary,
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void _confirmDelete(EntryProvider provider, String id) {
     final g = context.glass;
-    showDialog<void>(
+    showAppAnimatedDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: g.surface,
@@ -518,12 +646,12 @@ class EntriesScreenState extends State<EntriesScreen>
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
+          FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
               provider.deleteEntry(id);
             },
-            style: ElevatedButton.styleFrom(
+            style: FilledButton.styleFrom(
               backgroundColor: g.isMinimal ? g.primary : AppColors.error,
               foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
             ),

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
 import '../widgets/finance_charts.dart';
@@ -437,7 +438,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
             child: Center(
               child: Text(
                 DateFormat.MMM().format(monthDate),
-                style: TextStyle(
+                style: AppTheme.font(
                   color: g.primary,
                   fontWeight: FontWeight.w800,
                   fontSize: 12,

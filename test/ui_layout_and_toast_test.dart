@@ -22,6 +22,7 @@ import 'package:money_tracker/screens/add_entry_screen.dart';
 import 'package:money_tracker/screens/add_investment_screen.dart';
 import 'package:money_tracker/screens/add_wallet_screen.dart';
 import 'package:money_tracker/screens/dashboard_screen.dart';
+import 'package:money_tracker/screens/entries_screen.dart';
 import 'package:money_tracker/screens/entry_detail_screen.dart';
 import 'package:money_tracker/screens/home_shell.dart';
 import 'package:money_tracker/screens/lock_screen.dart';
@@ -463,6 +464,7 @@ void main() {
 
     final doneFinder = find.text('Done');
     expect(doneFinder, findsOneWidget);
+    expect(find.byType(BackdropFilter), findsOneWidget);
     final doneRect = tester.getRect(doneFinder);
     expect(doneRect.bottom, lessThanOrEqualTo(800.0 - 48.0));
   });
@@ -1289,6 +1291,12 @@ void main() {
 
   test('AppTheme applies Space Grotesk with Bengali fallback and tabular figures across styles',
       () {
+    final w400 = AppTheme.font(fontWeight: FontWeight.w400);
+    final w700 = AppTheme.font(fontWeight: FontWeight.w700);
+    expect(w400.fontFamily, contains('SpaceGrotesk'));
+    expect(w700.fontFamily, contains('SpaceGrotesk'));
+    expect(w700.fontFamily, isNot(equals(w400.fontFamily)));
+
     final forestLight = AppTheme.themeFor(
       style: AppThemeStyle.forestGlass,
       isDark: false,
@@ -1303,6 +1311,14 @@ void main() {
         theme.textTheme.displayLarge,
         theme.textTheme.headlineSmall,
         theme.textTheme.bodyMedium,
+        theme.dialogTheme.titleTextStyle,
+        theme.dialogTheme.contentTextStyle,
+        theme.listTileTheme.titleTextStyle,
+        theme.popupMenuTheme.textStyle,
+        theme.datePickerTheme.dayStyle,
+        theme.timePickerTheme.hourMinuteTextStyle,
+        theme.textButtonTheme.style?.textStyle?.resolve({}),
+        theme.segmentedButtonTheme.style?.textStyle?.resolve({}),
       ]) {
         expect(slot, isNotNull);
         expect(slot!.fontFamily, contains('SpaceGrotesk'));
@@ -1310,5 +1326,441 @@ void main() {
         expect(slot.fontFeatures, contains(const FontFeature.tabularFigures()));
       }
     }
+  });
+
+  testWidgets(
+      'Settings Currency Picker renders aligned squircle badges with blur and updates currency',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    late AuthService auth;
+    late ThemeProvider themeProvider;
+    late CategoryProvider categoryProvider;
+    late EntryProvider entryProvider;
+    late InvestmentProvider investmentProvider;
+    late WalletProvider walletProvider;
+    late CurrencyProvider currencyProvider;
+    late AccountProvider accountProvider;
+    late UpdateProvider updateProvider;
+
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _InMemoryRepo();
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      auth = AuthService();
+      auth.setOnSecurityChanged(null);
+      await auth.init();
+
+      themeProvider = ThemeProvider();
+      categoryProvider = CategoryProvider();
+      entryProvider = EntryProvider();
+      investmentProvider = InvestmentProvider();
+      walletProvider = WalletProvider();
+      currencyProvider = CurrencyProvider();
+      accountProvider = AccountProvider(service: CloudBackupService.disabled());
+      updateProvider = UpdateProvider(currentVersionOverride: '3.1.3');
+
+      await currencyProvider.init();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+
+    addTearDown(() {
+      themeProvider.dispose();
+      categoryProvider.dispose();
+      entryProvider.dispose();
+      investmentProvider.dispose();
+      walletProvider.dispose();
+      currencyProvider.dispose();
+      accountProvider.dispose();
+      updateProvider.dispose();
+    });
+
+    Future<void> pumpSettingsWithTheme(ThemeData theme) {
+      return tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+            ChangeNotifierProvider<CategoryProvider>.value(
+              value: categoryProvider,
+            ),
+            ChangeNotifierProvider<EntryProvider>.value(value: entryProvider),
+            ChangeNotifierProvider<InvestmentProvider>.value(
+              value: investmentProvider,
+            ),
+            ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+            ChangeNotifierProvider<AuthService>.value(value: auth),
+            ChangeNotifierProvider<CurrencyProvider>.value(
+              value: currencyProvider,
+            ),
+            ChangeNotifierProvider<AccountProvider>.value(
+              value: accountProvider,
+            ),
+            ChangeNotifierProvider<UpdateProvider>.value(value: updateProvider),
+          ],
+          child: MaterialApp(theme: theme, home: const SettingsScreen()),
+        ),
+      );
+    }
+
+    // 1. Forest Glass Light
+    await pumpSettingsWithTheme(AppTheme.lightTheme);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Currency'));
+    await tester.pumpAndSettle();
+
+    final dialogFinder = find.byKey(const Key('currency_picker_dialog'));
+    expect(dialogFinder, findsOneWidget);
+    expect(find.byType(BackdropFilter), findsWidgets);
+
+    for (final c in CurrencyProvider.currencies) {
+      expect(find.byKey(Key('currency_option_${c['code']}')), findsOneWidget);
+    }
+    expect(
+      find.descendant(
+        of: dialogFinder,
+        matching: find.text('Bangladeshi Taka'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: dialogFinder,
+        matching: find.text('Bangladeshi Taka (৳)'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: dialogFinder, matching: find.text('Saudi Riyal')),
+      findsOneWidget,
+    );
+
+    // Every currency label aligns horizontally identically despite BDT '৳' vs SAR 'SAR'.
+    final bdtLabelLeft = tester.getTopLeft(
+      find.descendant(
+        of: dialogFinder,
+        matching: find.text('Bangladeshi Taka'),
+      ),
+    ).dx;
+    final sarLabelLeft = tester.getTopLeft(
+      find.descendant(of: dialogFinder, matching: find.text('Saudi Riyal')),
+    ).dx;
+    expect(sarLabelLeft, closeTo(bdtLabelLeft, 0.5));
+
+    await tester.tap(find.byKey(const Key('currency_option_SAR')));
+    await tester.pumpAndSettle();
+    expect(currencyProvider.code, 'SAR');
+    expect(dialogFinder, findsNothing);
+
+    // 2. B&W Dark
+    await pumpSettingsWithTheme(
+      AppTheme.themeFor(style: AppThemeStyle.monochrome, isDark: true),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Currency'));
+    await tester.pumpAndSettle();
+    expect(dialogFinder, findsOneWidget);
+    await tester.tap(find.byKey(const Key('currency_option_USD')));
+    await tester.pumpAndSettle();
+    expect(currencyProvider.code, 'USD');
+  });
+
+  testWidgets(
+      'Notification bell and Entries filter popups use BackdropFilter and dismiss cleanly',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 860);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    late AuthService auth;
+    late ThemeProvider themeProvider;
+    late CategoryProvider categoryProvider;
+    late EntryProvider entryProvider;
+    late InvestmentProvider investmentProvider;
+    late WalletProvider walletProvider;
+    late CurrencyProvider currencyProvider;
+    late NotificationProvider notifProvider;
+    late AccountProvider accountProvider;
+    late UpdateProvider updateProvider;
+
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _InMemoryRepo(
+        categories: List<CategoryModel>.from(CategoryModel.defaultCategories),
+        entries: [
+          EntryModel(
+            id: 'e-fd',
+            title: 'Bank FD Interest',
+            amount: 5000,
+            expectedDate: DateTime(2026, 12, 24),
+            type: 'FD',
+          ),
+          EntryModel(
+            id: 'e-sav',
+            title: 'Savings Bonus',
+            amount: 2000,
+            expectedDate: DateTime(2026, 12, 26),
+            type: 'Savings',
+          ),
+        ],
+      );
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      auth = AuthService();
+      auth.setOnSecurityChanged(null);
+      await auth.init();
+
+      themeProvider = ThemeProvider();
+      categoryProvider = CategoryProvider();
+      entryProvider = EntryProvider();
+      investmentProvider = InvestmentProvider();
+      walletProvider = WalletProvider();
+      currencyProvider = CurrencyProvider();
+      notifProvider = NotificationProvider();
+      accountProvider = AccountProvider(service: CloudBackupService.disabled());
+      updateProvider = UpdateProvider(currentVersionOverride: '3.1.3');
+
+      await categoryProvider.loadCategories();
+      await entryProvider.loadAll();
+      await investmentProvider.loadInvestments();
+      await walletProvider.loadWallets();
+      await currencyProvider.init();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    });
+
+    addTearDown(() {
+      themeProvider.dispose();
+      categoryProvider.dispose();
+      entryProvider.dispose();
+      investmentProvider.dispose();
+      walletProvider.dispose();
+      currencyProvider.dispose();
+      notifProvider.dispose();
+      accountProvider.dispose();
+      updateProvider.dispose();
+    });
+
+    Widget wrap(Widget child) {
+      return MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+          ChangeNotifierProvider<CategoryProvider>.value(
+            value: categoryProvider,
+          ),
+          ChangeNotifierProvider<EntryProvider>.value(value: entryProvider),
+          ChangeNotifierProvider<InvestmentProvider>.value(
+            value: investmentProvider,
+          ),
+          ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+          ChangeNotifierProvider<CurrencyProvider>.value(
+            value: currencyProvider,
+          ),
+          ChangeNotifierProvider<NotificationProvider>.value(
+            value: notifProvider,
+          ),
+          ChangeNotifierProvider<AccountProvider>.value(value: accountProvider),
+          ChangeNotifierProvider<UpdateProvider>.value(value: updateProvider),
+        ],
+        child: MaterialApp(theme: AppTheme.lightTheme, home: child),
+      );
+    }
+
+    // 1. Dashboard Notification Bell anchored blurred popup
+    await tester.pumpWidget(wrap(const DashboardScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.tap(find.byTooltip('Notifications'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('notification_popup_card')), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsWidgets);
+
+    await tester.tapAt(const Offset(10, 780));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('notification_popup_card')), findsNothing);
+
+    // 2. Entries Filter anchored blurred popup
+    await tester.pumpWidget(wrap(const EntriesScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.tap(find.byKey(const Key('entries_filter_button')));
+    await tester.pumpAndSettle();
+
+    final filterPopup = find.byKey(const Key('entries_filter_popup'));
+    expect(filterPopup, findsOneWidget);
+    expect(find.byType(BackdropFilter), findsWidgets);
+
+    await tester.tap(
+      find.descendant(of: filterPopup, matching: find.text('FD')),
+    );
+    await tester.pumpAndSettle();
+    expect(filterPopup, findsNothing);
+    expect(entryProvider.filterType, 'FD');
+  });
+
+  testWidgets(
+      'Investment & Wallet forms pin + Custom, animate custom type dialogs safely, and hide colors in B&W',
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      (tester) async {
+    tester.view.physicalSize = const Size(420, 860);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    late InvestmentProvider investmentProvider;
+    late WalletProvider walletProvider;
+    late CurrencyProvider currencyProvider;
+
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _InMemoryRepo();
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      investmentProvider = InvestmentProvider();
+      walletProvider = WalletProvider();
+      currencyProvider = CurrencyProvider();
+
+      await investmentProvider.loadInvestments();
+      await walletProvider.loadWallets();
+      await currencyProvider.init();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+
+    addTearDown(() {
+      investmentProvider.dispose();
+      walletProvider.dispose();
+      currencyProvider.dispose();
+    });
+
+    Widget wrapAssetForm(ThemeData theme, Widget child) {
+      return MultiProvider(
+        providers: [
+          ChangeNotifierProvider<InvestmentProvider>.value(
+            value: investmentProvider,
+          ),
+          ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+          ChangeNotifierProvider<CurrencyProvider>.value(
+            value: currencyProvider,
+          ),
+        ],
+        child: MaterialApp(theme: theme, home: child),
+      );
+    }
+
+    // 1. AddInvestmentScreen in B&W Dark hides color section
+    await tester.pumpWidget(
+      wrapAssetForm(
+        AppTheme.themeFor(style: AppThemeStyle.monochrome, isDark: true),
+        const AddInvestmentScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('investment_custom_type_chip')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsWidgets);
+    expect(find.text('Color'), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const Key('custom_investment_type_name_input')),
+      'Crypto',
+    );
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Crypto'), findsOneWidget);
+
+    // 2. AddWalletScreen in Forest Glass Light shows color section
+    await tester.pumpWidget(
+      wrapAssetForm(
+        AppTheme.themeFor(style: AppThemeStyle.forestGlass, isDark: false),
+        const AddWalletScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('wallet_custom_type_chip')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsWidgets);
+    expect(find.text('Color'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('custom_wallet_type_name_input')),
+      'Upay',
+    );
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Upay'), findsOneWidget);
+  });
+
+  testWidgets(
+      'LockScreen wipe button maintains high-contrast primary/onPrimary colors in B&W Dark mode',
+      (tester) async {
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = _InMemoryRepo();
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      final auth = AuthService();
+      auth.setOnSecurityChanged(null);
+      await auth.init();
+      await auth.setPin('1234');
+      auth.lock();
+    });
+
+    final auth = AuthService();
+    final account = AccountProvider(service: CloudBackupService.disabled());
+    addTearDown(account.dispose);
+
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+          ChangeNotifierProvider<AccountProvider>.value(value: account),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.themeFor(style: AppThemeStyle.monochrome, isDark: true),
+          home: LockScreen(onAuthenticated: () {}),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('forgot_pin_button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('forgot_pin_reset_wipe_option')));
+    await tester.pumpAndSettle();
+
+    final btnFinder = find.byKey(const Key('confirm_reset_button'));
+    expect(btnFinder, findsOneWidget);
+    final btn = tester.widget<FilledButton>(btnFinder);
+    expect(
+      btn.style?.backgroundColor?.resolve({}),
+      GlassTokens.monoDark.primary,
+    );
+    expect(
+      btn.style?.foregroundColor?.resolve({}),
+      GlassTokens.monoDark.onPrimary,
+    );
   });
 }

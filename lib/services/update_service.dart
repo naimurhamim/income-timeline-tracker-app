@@ -10,6 +10,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
@@ -626,7 +627,7 @@ class UpdateService {
                       child: Text(
                         'v${info.latestVersion}',
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: AppTheme.font(
                           color: g.primary,
                           fontWeight: FontWeight.w700,
                           fontSize: 13,

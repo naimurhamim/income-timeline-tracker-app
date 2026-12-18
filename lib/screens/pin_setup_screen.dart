@@ -2,7 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/auth_service.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
 
 class PinSetupScreen extends StatefulWidget {
@@ -246,7 +248,7 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                   duration: const Duration(milliseconds: 200),
                   child: Text(
                     _errorMessage,
-                    style: TextStyle(
+                    style: AppTheme.font(
                       color: g.danger,
                       fontSize: 13,
                     ),
@@ -330,9 +332,15 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                 DropdownButtonFormField<String>(
                   initialValue: _recoverySelection,
                   isExpanded: true,
+                  dropdownColor: g.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  style: AppTheme.font(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: g.textPrimary,
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'Security Question',
-                    border: OutlineInputBorder(),
                   ),
                   items: [
                     for (final q in AuthService.presetRecoveryQuestions)
@@ -358,7 +366,6 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Custom Question',
                       hintText: 'e.g. What was my first phone model?',
-                      border: OutlineInputBorder(),
                     ),
                   ),
                 ],
@@ -370,7 +377,6 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Your Answer',
                     hintText: 'Case-insensitive (e.g. Dhaka)',
-                    border: OutlineInputBorder(),
                   ),
                   onSubmitted: (_) => _savePinWithRecovery(),
                 ),
@@ -460,7 +466,7 @@ Future<bool> showVerifyPinDialog(
   required AuthService authService,
   String title = 'Verify Current PIN',
 }) async {
-  final result = await showDialog<bool>(
+  final result = await showAppAnimatedDialog<bool>(
     context: context,
     builder: (_) => _VerifyPinDialog(
       authService: authService,
@@ -584,7 +590,6 @@ class _VerifyPinDialogState extends State<_VerifyPinDialog> {
               decoration: const InputDecoration(
                 labelText: 'Current 4-digit PIN',
                 counterText: '',
-                border: OutlineInputBorder(),
               ),
               onChanged: (value) {
                 if (value.length == 4) {
@@ -634,7 +639,7 @@ Future<bool> showRecoveryQuestionDialog(
   BuildContext context, {
   required AuthService authService,
 }) async {
-  final result = await showDialog<bool>(
+  final result = await showAppAnimatedDialog<bool>(
     context: context,
     builder: (_) => _RecoveryQuestionDialog(authService: authService),
   );
@@ -736,9 +741,15 @@ class _RecoveryQuestionDialogState extends State<_RecoveryQuestionDialog> {
             DropdownButtonFormField<String>(
               initialValue: _selection,
               isExpanded: true,
+              dropdownColor: g.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              style: AppTheme.font(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: g.textPrimary,
+              ),
               decoration: const InputDecoration(
                 labelText: 'Security Question',
-                border: OutlineInputBorder(),
               ),
               items: [
                 for (final q in AuthService.presetRecoveryQuestions)
@@ -762,7 +773,6 @@ class _RecoveryQuestionDialogState extends State<_RecoveryQuestionDialog> {
                 controller: _customController,
                 decoration: const InputDecoration(
                   labelText: 'Custom Question',
-                  border: OutlineInputBorder(),
                 ),
               ),
             ],
@@ -772,7 +782,6 @@ class _RecoveryQuestionDialogState extends State<_RecoveryQuestionDialog> {
               decoration: const InputDecoration(
                 labelText: 'Answer',
                 hintText: 'Case-insensitive',
-                border: OutlineInputBorder(),
               ),
               onSubmitted: (_) => _save(),
             ),

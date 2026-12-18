@@ -249,16 +249,22 @@ class _CircularRippleRimPainter extends CustomPainter {
   }
 }
 
-/// Shows a dialog with subtle backdrop blur and a crisp spring-pop transition.
-Future<T?> showAppAnimatedDialog<T>({
+Future<T?> _showBlurredGeneralDialog<T>({
   required BuildContext context,
-  required WidgetBuilder builder,
+  required WidgetBuilder pageBuilder,
+  required double maxSigma,
+  required Color barrierColor,
+  required Duration transitionDuration,
+  required Widget Function(
+    BuildContext ctx,
+    Animation<double> animation,
+    Animation<double> fade,
+    Widget child,
+  ) transitionChildBuilder,
   bool barrierDismissible = true,
   bool useRootNavigator = true,
 }) {
-  final g = context.glass;
   final reduceMotion = MediaQuery.disableAnimationsOf(context);
-  final maxSigma = g.isMinimal ? 3.5 : 5.5;
   final barrierLabel =
       MaterialLocalizations.of(context).modalBarrierDismissLabel;
 
@@ -266,26 +272,35 @@ Future<T?> showAppAnimatedDialog<T>({
     context: context,
     barrierDismissible: barrierDismissible,
     barrierLabel: barrierLabel,
-    barrierColor: Colors.black.withValues(alpha: 0.44),
+    barrierColor: barrierColor,
     useRootNavigator: useRootNavigator,
-    transitionDuration:
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
+    transitionDuration: reduceMotion ? Duration.zero : transitionDuration,
     pageBuilder: (dialogContext, animation, secondaryAnimation) =>
-        builder(dialogContext),
+        pageBuilder(dialogContext),
     transitionBuilder: (ctx, animation, secondaryAnimation, child) {
-      if (reduceMotion) return child;
+      if (reduceMotion) {
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(
+                    sigmaX: maxSigma,
+                    sigmaY: maxSigma,
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+            child,
+          ],
+        );
+      }
 
       final fade = CurvedAnimation(
         parent: animation,
         curve: Curves.easeOut,
         reverseCurve: Curves.easeIn,
-      );
-      final scale = Tween<double>(begin: 0.88, end: 1.0).animate(
-        CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutBack,
-          reverseCurve: Curves.easeInCubic,
-        ),
       );
       final sigma = maxSigma * fade.value;
 
@@ -300,16 +315,164 @@ Future<T?> showAppAnimatedDialog<T>({
                 ),
               ),
             ),
-          FadeTransition(
-            opacity: fade,
-            child: ScaleTransition(
-              scale: scale,
-              child: child,
-            ),
-          ),
+          transitionChildBuilder(ctx, animation, fade, child),
         ],
       );
     },
+  );
+}
+
+/// Shows a dialog with subtle backdrop blur and a crisp spring-pop transition.
+Future<T?> showAppAnimatedDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+  bool useRootNavigator = true,
+}) {
+  final g = context.glass;
+  return _showBlurredGeneralDialog<T>(
+    context: context,
+    pageBuilder: builder,
+    maxSigma: g.isMinimal ? 6.0 : 8.5,
+    barrierColor: Colors.black.withValues(alpha: g.isMinimal ? 0.48 : 0.44),
+    transitionDuration: const Duration(milliseconds: 260),
+    barrierDismissible: barrierDismissible,
+    useRootNavigator: useRootNavigator,
+    transitionChildBuilder: (ctx, animation, fade, child) {
+      final scale = Tween<double>(begin: 0.88, end: 1.0).animate(
+        CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutBack,
+          reverseCurve: Curves.easeInCubic,
+        ),
+      );
+      return FadeTransition(
+        opacity: fade,
+        child: ScaleTransition(
+          scale: scale,
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// Shows a bottom sheet over a smoothly blurred backdrop with a slide-up motion.
+Future<T?> showAppBlurredBottomSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+  bool useRootNavigator = true,
+}) {
+  final g = context.glass;
+  return _showBlurredGeneralDialog<T>(
+    context: context,
+    pageBuilder: (dialogCtx) => Align(
+      alignment: Alignment.bottomCenter,
+      child: Material(
+        type: MaterialType.transparency,
+        child: builder(dialogCtx),
+      ),
+    ),
+    maxSigma: g.isMinimal ? 6.0 : 8.5,
+    barrierColor: Colors.black.withValues(alpha: 0.44),
+    transitionDuration: const Duration(milliseconds: 280),
+    barrierDismissible: barrierDismissible,
+    useRootNavigator: useRootNavigator,
+    transitionChildBuilder: (ctx, animation, fade, child) {
+      final slide = Tween<Offset>(
+        begin: const Offset(0, 1),
+        end: Offset.zero,
+      ).animate(
+        CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        ),
+      );
+      return FadeTransition(
+        opacity: fade,
+        child: SlideTransition(
+          position: slide,
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// Shows an anchored overlay card over a dimmed blurred backdrop with smooth
+/// fade/scale/slide motion and automatic outside-tap & back-button dismissal.
+Future<T?> showAppAnchoredPopup<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  Alignment scaleAlignment = Alignment.topRight,
+  bool barrierDismissible = true,
+  bool useRootNavigator = true,
+}) {
+  final g = context.glass;
+  return _showBlurredGeneralDialog<T>(
+    context: context,
+    pageBuilder: builder,
+    maxSigma: g.isMinimal ? 5.5 : 7.5,
+    barrierColor: Colors.black.withValues(alpha: 0.34),
+    transitionDuration: const Duration(milliseconds: 230),
+    barrierDismissible: barrierDismissible,
+    useRootNavigator: useRootNavigator,
+    transitionChildBuilder: (ctx, animation, fade, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      final slide = Tween<Offset>(
+        begin: const Offset(0, -0.03),
+        end: Offset.zero,
+      ).animate(curved);
+      final scale = Tween<double>(begin: 0.92, end: 1.0).animate(curved);
+
+      return FadeTransition(
+        opacity: fade,
+        child: SlideTransition(
+          position: slide,
+          child: ScaleTransition(
+            scale: scale,
+            alignment: scaleAlignment,
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Shows a themed date picker inside [showAppAnimatedDialog].
+Future<DateTime?> showAppDatePicker({
+  required BuildContext context,
+  required DateTime initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+}) {
+  return showAppAnimatedDialog<DateTime>(
+    context: context,
+    builder: (_) => DatePickerDialog(
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
+    ),
+  );
+}
+
+/// Shows a themed time picker inside [showAppAnimatedDialog].
+Future<TimeOfDay?> showAppTimePicker({
+  required BuildContext context,
+  required TimeOfDay initialTime,
+}) {
+  return showAppAnimatedDialog<TimeOfDay>(
+    context: context,
+    builder: (_) => TimePickerDialog(
+      initialTime: initialTime,
+    ),
   );
 }
 

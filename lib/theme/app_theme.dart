@@ -9,24 +9,65 @@ class AppTheme {
     'sans-serif',
   ];
 
-  static TextStyle _spaceStyle(
-    double size,
-    FontWeight weight,
-    Color color, {
+  /// Resolves a Space Grotesk [TextStyle] with explicit weight family,
+  /// tabular figures, and Bengali/system fallbacks.
+  static TextStyle font({
+    double? fontSize,
+    FontWeight? fontWeight,
+    Color? color,
     double? letterSpacing,
+    double? height,
+    TextDecoration? decoration,
+    Color? decorationColor,
+    List<FontFeature>? fontFeatures,
   }) {
     final baseStyle = GoogleFonts.spaceGrotesk(
-      fontSize: size,
-      fontWeight: weight,
+      fontSize: fontSize,
+      fontWeight: fontWeight,
       color: color,
       letterSpacing: letterSpacing,
-      fontFeatures: const [FontFeature.tabularFigures()],
+      height: height,
+      decoration: decoration,
+      decorationColor: decorationColor,
+      fontFeatures: fontFeatures ?? const [FontFeature.tabularFigures()],
     );
     return baseStyle.copyWith(
       fontFamilyFallback: [
         ...?baseStyle.fontFamilyFallback,
         ..._fontFallback,
       ],
+    );
+  }
+
+  /// Preloads primary Space Grotesk font weights so dialogs, popups, and
+  /// badges render immediately without fallback flashes.
+  static Future<void> preloadFonts() async {
+    try {
+      for (final weight in const [
+        FontWeight.w400,
+        FontWeight.w500,
+        FontWeight.w600,
+        FontWeight.w700,
+      ]) {
+        GoogleFonts.spaceGrotesk(fontWeight: weight);
+      }
+      await GoogleFonts.pendingFonts();
+    } catch (_) {}
+  }
+
+  static TextStyle _spaceStyle(
+    double size,
+    FontWeight weight,
+    Color color, {
+    double? letterSpacing,
+    double? height,
+  }) {
+    return font(
+      fontSize: size,
+      fontWeight: weight,
+      color: color,
+      letterSpacing: letterSpacing,
+      height: height,
     );
   }
 
@@ -140,10 +181,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(inputRadius),
           ),
-          textStyle: textTheme.labelLarge?.copyWith(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: _spaceStyle(15, FontWeight.w600, g.onPrimary),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -154,10 +192,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
-          textStyle: textTheme.labelLarge?.copyWith(
-            color: g.onPrimary,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: _spaceStyle(14, FontWeight.w600, g.onPrimary),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -168,9 +203,16 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
-          textStyle: textTheme.labelLarge?.copyWith(
-            fontWeight: FontWeight.w600,
+          textStyle: _spaceStyle(14, FontWeight.w600, g.textPrimary),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: g.primary,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
+          textStyle: _spaceStyle(14, FontWeight.w600, g.primary),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -188,9 +230,94 @@ class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: g.surface,
         surfaceTintColor: Colors.transparent,
+        titleTextStyle: _spaceStyle(18, FontWeight.w700, g.textPrimary),
+        contentTextStyle: _spaceStyle(
+          14,
+          FontWeight.w400,
+          g.textSecondary,
+          height: 1.4,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: g.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: BorderSide(color: g.glassBorder),
+        ),
+        textStyle: _spaceStyle(14, FontWeight.w600, g.textPrimary),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: g.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: BorderSide(color: g.glassBorder),
+        ),
+        headerBackgroundColor: g.primarySoft,
+        headerForegroundColor: g.textPrimary,
+        headerHeadlineStyle: _spaceStyle(24, FontWeight.w700, g.textPrimary),
+        headerHelpStyle: _spaceStyle(12, FontWeight.w600, g.textSecondary),
+        weekdayStyle: _spaceStyle(12, FontWeight.w600, g.textSecondary),
+        dayStyle: _spaceStyle(13.5, FontWeight.w500, g.textPrimary),
+        yearStyle: _spaceStyle(14, FontWeight.w600, g.textPrimary),
+        dividerColor: g.border,
+      ),
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: g.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: BorderSide(color: g.glassBorder),
+        ),
+        dialBackgroundColor: g.surfaceSubtle,
+        dialHandColor: g.primary,
+        dialTextColor: WidgetStateColor.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? g.onPrimary : g.textPrimary,
+        ),
+        hourMinuteColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? g.primarySoft
+              : g.surfaceSubtle,
+        ),
+        hourMinuteTextColor: WidgetStateColor.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? g.primary : g.textPrimary,
+        ),
+        hourMinuteTextStyle: _spaceStyle(38, FontWeight.w700, g.textPrimary),
+        dayPeriodColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? g.primary
+              : g.surfaceSubtle,
+        ),
+        dayPeriodTextColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? g.onPrimary
+              : g.textSecondary,
+        ),
+        dayPeriodBorderSide: BorderSide(color: g.border),
+        dayPeriodTextStyle: _spaceStyle(13, FontWeight.w700, g.textPrimary),
+        helpTextStyle: _spaceStyle(12, FontWeight.w700, g.textSecondary),
+        dialTextStyle: _spaceStyle(14, FontWeight.w600, g.textPrimary),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return g.primarySoft;
+            return g.surfaceSubtle;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) return g.primary;
+            return g.textPrimary;
+          }),
+          side: WidgetStatePropertyAll(BorderSide(color: g.border)),
+          textStyle: WidgetStatePropertyAll(
+            _spaceStyle(13, FontWeight.w600, g.textPrimary),
+          ),
         ),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
@@ -217,7 +344,14 @@ class AppTheme {
         elevation: 0,
       ),
       iconTheme: IconThemeData(color: g.textPrimary),
-      listTileTheme: ListTileThemeData(iconColor: g.textPrimary),
+      listTileTheme: ListTileThemeData(
+        iconColor: g.textPrimary,
+        textColor: g.textPrimary,
+        titleTextStyle: _spaceStyle(14.5, FontWeight.w600, g.textPrimary),
+        subtitleTextStyle: _spaceStyle(12.5, FontWeight.w400, g.textSecondary),
+        leadingAndTrailingTextStyle:
+            _spaceStyle(14, FontWeight.w600, g.textPrimary),
+      ),
     );
   }
 

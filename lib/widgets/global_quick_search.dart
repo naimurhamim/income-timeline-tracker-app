@@ -13,6 +13,7 @@ import '../screens/add_investment_screen.dart';
 import '../screens/add_wallet_screen.dart';
 import '../screens/entry_detail_screen.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import 'glass_surface.dart';
 
@@ -409,7 +410,7 @@ class _ScopeSummaryPill extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             label,
-            style: TextStyle(
+            style: AppTheme.font(
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: g.textPrimary,

@@ -10,6 +10,7 @@ import '../providers/currency_provider.dart';
 import '../providers/investment_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
@@ -138,7 +139,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     required Future<void> Function() onDelete,
   }) async {
     final g = context.glass;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppAnimatedDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: g.surface,
@@ -153,9 +154,9 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
+          FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
+            style: FilledButton.styleFrom(
               backgroundColor: g.isMinimal ? g.primary : AppColors.error,
               foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
             ),
@@ -887,7 +888,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
             children: [
               Text(
                 'Total Assets',
-                style: TextStyle(
+                style: AppTheme.font(
                   color: g.heroSubFg,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
@@ -911,7 +912,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                     const SizedBox(width: 5),
                     Text(
                       'Tap below to switch',
-                      style: TextStyle(
+                      style: AppTheme.font(
                         color: g.heroFg,
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -929,7 +930,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
             child: AnimatedCurrencyText(
               value: totalAssets,
               formatter: (v) => formatInvestmentAmount(currency, v),
-              style: TextStyle(
+              style: AppTheme.font(
                 color: g.heroFg,
                 fontSize: 32,
                 fontWeight: FontWeight.w900,
@@ -987,7 +988,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                                   'Investments (${invProvider.allInvestments.length})',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
+                                  style: AppTheme.font(
                                     color: _activeTab == 0
                                         ? g.heroAccent
                                         : Colors.white.withValues(alpha: 0.72),
@@ -1006,7 +1007,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                               value: invProvider.totalInvested,
                               formatter: (v) =>
                                   formatInvestmentAmount(currency, v),
-                              style: const TextStyle(
+                              style: AppTheme.font(
                                 color: Colors.white,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
@@ -1067,7 +1068,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                                   'Available Cash (${walletProvider.allWallets.length})',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
+                                  style: AppTheme.font(
                                     color: _activeTab == 1
                                         ? g.heroAccent
                                         : Colors.white.withValues(alpha: 0.72),
@@ -1086,7 +1087,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                               value: walletProvider.totalCashBalance,
                               formatter: (v) =>
                                   formatInvestmentAmount(currency, v),
-                              style: const TextStyle(
+                              style: AppTheme.font(
                                 color: Colors.white,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
@@ -1112,7 +1113,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
               ),
               child: Text(
                 '$activeFilterLabel: ${formatInvestmentAmount(currency, activeFilteredTotal)}',
-                style: TextStyle(
+                style: AppTheme.font(
                   color: g.heroAccent,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
@@ -1265,7 +1266,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
           const SizedBox(width: 6),
           Text(
             label,
-            style: TextStyle(
+            style: AppTheme.font(
               fontSize: 12.5,
               fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
               color: isSelected ? selectedFg : g.textPrimary,
@@ -1509,7 +1510,7 @@ class _AssetRecordTile extends StatelessWidget {
                                 validityBadge!.text,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
+                                style: AppTheme.font(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
                                   color: validityBadge!.color,
@@ -1557,7 +1558,7 @@ class _AssetRecordTile extends StatelessWidget {
                       children: [
                         Text(
                           formattedAmount,
-                          style: TextStyle(
+                          style: AppTheme.font(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w800,
                             color: pillTextFg,

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
+import 'app_animations.dart';
 import 'bouncy_tap.dart';
 import 'glass_surface.dart';
 
@@ -340,7 +343,7 @@ class ReceiptChoiceChip extends StatelessWidget {
               ],
               Text(
                 label,
-                style: TextStyle(
+                style: AppTheme.font(
                   fontSize: 12.5,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                   color: fg,
@@ -403,7 +406,7 @@ class ReceiptHeroCalculatorBadge extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             label,
-            style: TextStyle(
+            style: AppTheme.font(
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
               color: g.isMinimal ? g.textPrimary : g.primary,
@@ -456,7 +459,7 @@ class ReceiptEditDeltaPill extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: TextStyle(
+              style: AppTheme.font(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
                 color: tint,
@@ -528,7 +531,7 @@ class ReceiptExpiryRow extends StatelessWidget {
                           formattedDate!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: AppTheme.font(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
                             color: g.textPrimary,
@@ -574,7 +577,7 @@ class ReceiptExpiryRow extends StatelessWidget {
                     ),
                     child: Text(
                       emptyLabel,
-                      style: TextStyle(
+                      style: AppTheme.font(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: g.textSecondary,
@@ -651,9 +654,10 @@ class ReceiptPrimaryButton extends StatelessWidget {
                 ],
                 Text(
                   label,
-                  style: const TextStyle(
+                  style: AppTheme.font(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
+                    color: g.onPrimary,
                   ),
                 ),
               ],
@@ -661,6 +665,281 @@ class ReceiptPrimaryButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Compact inline `+ Custom` pill anchored on the right of a receipt section header.
+class ReceiptHeaderCustomChip extends StatelessWidget {
+  final Key? chipKey;
+  final String label;
+  final VoidCallback onTap;
+
+  const ReceiptHeaderCustomChip({
+    super.key,
+    this.chipKey,
+    this.label = 'Custom',
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.glass;
+    final fg = g.isMinimal ? g.textPrimary : g.primary;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: chipKey,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: g.surfaceSubtle,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(color: g.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.add_rounded, size: 13, color: fg),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: AppTheme.font(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Result returned when creating a custom type preset via [showReceiptCustomTypeDialog].
+class ReceiptCustomTypeResult {
+  final String name;
+  final String icon;
+  final String color;
+
+  const ReceiptCustomTypeResult({
+    required this.name,
+    required this.icon,
+    required this.color,
+  });
+}
+
+/// Opens an animated, controller-safe custom type dialog that adapts to B&W mode.
+Future<ReceiptCustomTypeResult?> showReceiptCustomTypeDialog({
+  required BuildContext context,
+  required String title,
+  required String hintText,
+  required Map<String, IconData> iconOptions,
+  String initialIcon = 'wallet',
+  String initialColor = '#1B3A4B',
+  Key? inputKey,
+}) {
+  return showAppAnimatedDialog<ReceiptCustomTypeResult>(
+    context: context,
+    builder: (_) => _ReceiptCustomTypeDialog(
+      title: title,
+      hintText: hintText,
+      iconOptions: iconOptions,
+      initialIcon: initialIcon,
+      initialColor: initialColor,
+      inputKey: inputKey,
+    ),
+  );
+}
+
+class _ReceiptCustomTypeDialog extends StatefulWidget {
+  final String title;
+  final String hintText;
+  final Map<String, IconData> iconOptions;
+  final String initialIcon;
+  final String initialColor;
+  final Key? inputKey;
+
+  const _ReceiptCustomTypeDialog({
+    required this.title,
+    required this.hintText,
+    required this.iconOptions,
+    required this.initialIcon,
+    required this.initialColor,
+    this.inputKey,
+  });
+
+  @override
+  State<_ReceiptCustomTypeDialog> createState() =>
+      _ReceiptCustomTypeDialogState();
+}
+
+class _ReceiptCustomTypeDialogState extends State<_ReceiptCustomTypeDialog> {
+  final _nameController = TextEditingController();
+  late String _chosenIcon;
+  late String _chosenColor;
+  String? _nameError;
+
+  @override
+  void initState() {
+    super.initState();
+    _chosenIcon = widget.initialIcon;
+    _chosenColor = widget.initialColor;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      setState(() => _nameError = 'Type name is required');
+      return;
+    }
+    Navigator.pop(
+      context,
+      ReceiptCustomTypeResult(
+        name: name,
+        icon: _chosenIcon,
+        color: _chosenColor,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.glass;
+
+    return AlertDialog(
+      backgroundColor: g.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: BorderSide(color: g.glassBorder),
+      ),
+      title: Text(widget.title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: widget.inputKey,
+              controller: _nameController,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                hintText: widget.hintText,
+                errorText: _nameError,
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Icon',
+              style: AppTheme.font(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: g.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: widget.iconOptions.entries.map((e) {
+                final isSelected = _chosenIcon == e.key;
+                return GestureDetector(
+                  onTap: () => setState(() => _chosenIcon = e.key),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: isSelected ? g.primary : g.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      e.value,
+                      color: isSelected ? g.onPrimary : g.textSecondary,
+                      size: 20,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            if (!g.isMinimal) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Color',
+                style: AppTheme.font(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: g.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: AppColors.categoryColors.map((color) {
+                  final hex =
+                      '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+                  final isSelected = _chosenColor == hex;
+                  return GestureDetector(
+                    onTap: () => setState(() => _chosenColor = hex),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: isSelected
+                            ? Border.all(color: Colors.white, width: 3)
+                            : null,
+                        boxShadow: isSelected
+                            ? [
+                                BoxShadow(
+                                  color: color.withValues(alpha: 0.5),
+                                  blurRadius: 8,
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: isSelected
+                          ? const Icon(
+                              Icons.check,
+                              color: Colors.white,
+                              size: 18,
+                            )
+                          : null,
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Add'),
+        ),
+      ],
     );
   }
 }

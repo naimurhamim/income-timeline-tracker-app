@@ -14,6 +14,7 @@ import '../screens/add_investment_screen.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
 import '../widgets/bouncy_tap.dart';
@@ -837,7 +838,7 @@ class _TopStatusBanner extends StatelessWidget {
               ),
               child: Text(
                 actionLabel!,
-                style: const TextStyle(
+                style: AppTheme.font(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                 ),

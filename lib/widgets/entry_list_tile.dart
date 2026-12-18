@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/entry.dart';
 import '../providers/currency_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import 'bouncy_tap.dart';
 import 'glass_surface.dart';
@@ -187,7 +188,7 @@ class EntryListTile extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: TextStyle(
+        style: AppTheme.font(
           color: color,
           fontSize: 10.5,
           fontWeight: FontWeight.w700,

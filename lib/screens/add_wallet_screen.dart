@@ -4,7 +4,9 @@ import '../models/wallet.dart';
 import '../providers/currency_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/calculator_keyboard.dart';
 import '../widgets/glass_surface.dart';
@@ -93,137 +95,27 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
   }
 
   Future<void> _showCustomTypeDialog(BuildContext context) async {
-    final nameController = TextEditingController();
-    var chosenIcon = 'wallet';
-    var chosenColor = '#14452F';
-    String? nameError;
-    final g = context.glass;
-
-    final created = await showDialog<WalletTypePreset>(
+    final created = await showReceiptCustomTypeDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: g.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            side: BorderSide(color: g.glassBorder),
-          ),
-          title: const Text('Custom Account Type'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: nameController,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                    hintText: 'e.g. Upay, Savings Box, PayPal',
-                    errorText: nameError,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text('Icon'),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: WalletModel.iconOptions.entries.map((e) {
-                    final isSelected = chosenIcon == e.key;
-                    return GestureDetector(
-                      onTap: () => setDialogState(() => chosenIcon = e.key),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: isSelected ? g.primary : g.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          e.value,
-                          color: isSelected ? g.onPrimary : g.textSecondary,
-                          size: 20,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 16),
-                const Text('Color'),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: AppColors.categoryColors.map((color) {
-                    final hex =
-                        '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
-                    final isSelected = chosenColor == hex;
-                    return GestureDetector(
-                      onTap: () => setDialogState(() => chosenColor = hex),
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: color,
-                          shape: BoxShape.circle,
-                          border: isSelected
-                              ? Border.all(color: Colors.white, width: 3)
-                              : null,
-                          boxShadow: isSelected
-                              ? [
-                                  BoxShadow(
-                                    color: color.withValues(alpha: 0.5),
-                                    blurRadius: 8,
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: isSelected
-                            ? const Icon(Icons.check,
-                                color: Colors.white, size: 18)
-                            : null,
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final name = nameController.text.trim();
-                if (name.isEmpty) {
-                  setDialogState(() => nameError = 'Type name is required');
-                  return;
-                }
-                Navigator.pop(
-                  ctx,
-                  WalletTypePreset(
-                    name: name,
-                    icon: chosenIcon,
-                    color: chosenColor,
-                  ),
-                );
-              },
-              child: const Text('Add'),
-            ),
-          ],
-        ),
-      ),
+      title: 'Custom Account Type',
+      hintText: 'e.g. Upay, Savings Box, PayPal',
+      iconOptions: WalletModel.iconOptions,
+      initialIcon: 'wallet',
+      initialColor: '#14452F',
+      inputKey: const Key('custom_wallet_type_name_input'),
     );
-    nameController.dispose();
 
     if (created == null || !mounted) return;
+    final preset = WalletTypePreset(
+      name: created.name,
+      icon: created.icon,
+      color: created.color,
+    );
     setState(() {
-      _sessionCustomTypes.add(created);
-      _selectedType = created.name;
-      _selectedIcon = created.icon;
-      _selectedColor = created.color;
+      _sessionCustomTypes.add(preset);
+      _selectedType = preset.name;
+      _selectedIcon = preset.icon;
+      _selectedColor = preset.color;
     });
   }
 
@@ -235,7 +127,7 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
     final provider = context.read<WalletProvider>();
     final navigator = Navigator.of(context);
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppAnimatedDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: g.surface,
@@ -252,9 +144,9 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
+          FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
+            style: FilledButton.styleFrom(
               backgroundColor: g.isMinimal ? g.primary : AppColors.error,
               foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
             ),
@@ -476,7 +368,7 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
                               hasAmount
                                   ? formatInvestmentAmount(currency, _balance)
                                   : '${currency.symbol}0',
-                              style: TextStyle(
+                              style: AppTheme.font(
                                 fontSize: 34,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: -1.0,
@@ -500,7 +392,7 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
                   Text(
                     fieldState.errorText!,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: g.danger, fontSize: 12),
+                    style: AppTheme.font(color: g.danger, fontSize: 12),
                   ),
                 ],
                 if (hasEditDelta) ...[
@@ -549,13 +441,22 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'ACCOUNT TYPE',
-          style: theme.textTheme.labelSmall?.copyWith(
-            letterSpacing: 1.2,
-            fontWeight: FontWeight.w700,
-            color: g.textSecondary,
-          ),
+        Row(
+          children: [
+            Text(
+              'ACCOUNT TYPE',
+              style: theme.textTheme.labelSmall?.copyWith(
+                letterSpacing: 1.2,
+                fontWeight: FontWeight.w700,
+                color: g.textSecondary,
+              ),
+            ),
+            const Spacer(),
+            ReceiptHeaderCustomChip(
+              chipKey: const Key('wallet_custom_type_chip'),
+              onTap: () => _showCustomTypeDialog(context),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         SingleChildScrollView(
@@ -591,14 +492,6 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
                   },
                 ),
               ],
-              const SizedBox(width: 8),
-              ReceiptChoiceChip(
-                label: 'Custom',
-                icon: Icons.add_rounded,
-                iconColor: g.isMinimal ? g.textPrimary : g.primary,
-                selected: false,
-                onTap: () => _showCustomTypeDialog(context),
-              ),
             ],
           ),
         ),

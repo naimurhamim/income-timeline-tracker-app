@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../providers/currency_provider.dart';
@@ -9,8 +10,10 @@ import '../providers/update_provider.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
 import '../services/update_service.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/account_card.dart';
+import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/glass_surface.dart';
 import 'pin_setup_screen.dart';
@@ -328,7 +331,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     final notifService = NotificationService();
                                     final investmentProvider =
                                         context.read<InvestmentProvider>();
-                                    final picked = await showTimePicker(
+                                    final picked = await showAppTimePicker(
                                       context: context,
                                       initialTime: TimeOfDay(
                                         hour: notifService.reminderHour,
@@ -693,51 +696,171 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showCurrencyPicker(BuildContext context, CurrencyProvider provider) {
     final g = context.glass;
-    showDialog<void>(
+    final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
+
+    showAppAnimatedDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
+        key: const Key('currency_picker_dialog'),
         backgroundColor: g.surface,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+        contentPadding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+        actionsPadding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
         ),
-        title: const Text('Select Currency'),
-        contentPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.sm,
-          AppSpacing.md,
-          AppSpacing.sm,
-          0,
+        title: Row(
+          children: [
+            Icon(Icons.currency_exchange_rounded, size: 20, color: g.primary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Select Currency',
+                style: AppTheme.font(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: g.textPrimary,
+                ),
+              ),
+            ),
+          ],
         ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ...CurrencyProvider.currencies.map((c) {
-                final isSelected = provider.code == c['code'];
-                return ListTile(
-                  leading: Text(
-                    c['symbol']!,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                    ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380, maxHeight: 420),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final c in CurrencyProvider.currencies)
+                  Builder(
+                    builder: (_) {
+                      final code = c['code']!;
+                      final symbol = c['symbol']!;
+                      final label = c['label'] ?? c['name']!;
+                      final isSelected = provider.code == code;
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            key: Key('currency_option_$code'),
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              provider.setCurrency(code);
+                              Navigator.pop(ctx);
+                              showAppToast(
+                                context,
+                                'Currency set to $code',
+                                type: AppToastType.success,
+                                overlay: rootOverlay,
+                              );
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? g.primarySoft
+                                    : Colors.transparent,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.md),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? g.primary
+                                      : Colors.transparent,
+                                  width: 1.4,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? g.primary
+                                          : g.surfaceSubtle,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color:
+                                            isSelected ? g.primary : g.border,
+                                      ),
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        symbol,
+                                        textAlign: TextAlign.center,
+                                        style: AppTheme.font(
+                                          fontSize:
+                                              symbol.length > 1 ? 11.5 : 19,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.0,
+                                          letterSpacing:
+                                              symbol.length > 1 ? 0.3 : 0,
+                                          color: isSelected
+                                              ? g.onPrimary
+                                              : g.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTheme.font(
+                                            fontSize: 14,
+                                            fontWeight: isSelected
+                                                ? FontWeight.w700
+                                                : FontWeight.w600,
+                                            color: g.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 1),
+                                        Text(
+                                          code,
+                                          style: AppTheme.font(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: g.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (isSelected) ...[
+                                    const SizedBox(width: 8),
+                                    Icon(
+                                      Icons.check_circle_rounded,
+                                      size: 20,
+                                      color:
+                                          g.isMinimal ? g.primary : g.success,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                  title: Text(c['name']!),
-                  trailing: isSelected
-                      ? Icon(Icons.check_circle_rounded, color: g.success)
-                      : null,
-                  onTap: () {
-                    provider.setCurrency(c['code']!);
-                    Navigator.pop(ctx);
-                    showAppToast(
-                      context,
-                      'Currency set to ${c['code']}',
-                      type: AppToastType.success,
-                    );
-                  },
-                );
-              }),
-            ],
+              ],
+            ),
           ),
         ),
         actions: [
@@ -752,7 +875,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showAuthOptions(BuildContext context, AuthService authService) {
     final g = context.glass;
-    showDialog<void>(
+    showAppAnimatedDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: g.surface,
@@ -760,7 +883,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
         ),
-        title: const Text('App Lock Options'),
+        title: Text(
+          'App Lock Options',
+          style: AppTheme.font(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: g.textPrimary,
+          ),
+        ),
         contentPadding: const EdgeInsets.fromLTRB(
           AppSpacing.sm,
           AppSpacing.md,
@@ -771,8 +901,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.edit_rounded),
-              title: const Text('Change PIN'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              leading: Icon(Icons.edit_rounded, color: g.primary),
+              title: Text(
+                'Change PIN',
+                style: AppTheme.font(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: g.textPrimary,
+                ),
+              ),
               onTap: () async {
                 Navigator.pop(ctx);
                 final ok = await showVerifyPinDialog(
@@ -792,10 +932,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
             ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
               leading: Icon(Icons.lock_open_rounded, color: g.danger),
               title: Text(
                 'Disable App Lock',
-                style: TextStyle(color: g.danger),
+                style: AppTheme.font(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: g.danger,
+                ),
               ),
               onTap: () async {
                 Navigator.pop(ctx);

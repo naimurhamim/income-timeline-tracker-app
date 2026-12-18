@@ -6,13 +6,55 @@ class CurrencyProvider extends ChangeNotifier {
   static const _key = 'currency_code';
 
   static const List<Map<String, String>> currencies = [
-    {'code': 'BDT', 'symbol': '৳', 'locale': 'en_IN', 'name': 'Bangladeshi Taka (৳)'},
-    {'code': 'USD', 'symbol': '\$', 'locale': 'en_US', 'name': 'US Dollar (\$)'},
-    {'code': 'EUR', 'symbol': '€', 'locale': 'en_EU', 'name': 'Euro (€)'},
-    {'code': 'GBP', 'symbol': '£', 'locale': 'en_GB', 'name': 'British Pound (£)'},
-    {'code': 'INR', 'symbol': '₹', 'locale': 'en_IN', 'name': 'Indian Rupee (₹)'},
-    {'code': 'SAR', 'symbol': 'SAR', 'locale': 'en_US', 'name': 'Saudi Riyal (SAR)'},
-    {'code': 'AED', 'symbol': 'AED', 'locale': 'en_US', 'name': 'UAE Dirham (AED)'},
+    {
+      'code': 'BDT',
+      'symbol': '৳',
+      'locale': 'en_IN',
+      'label': 'Bangladeshi Taka',
+      'name': 'Bangladeshi Taka (৳)',
+    },
+    {
+      'code': 'USD',
+      'symbol': '\$',
+      'locale': 'en_US',
+      'label': 'US Dollar',
+      'name': 'US Dollar (\$)',
+    },
+    {
+      'code': 'EUR',
+      'symbol': '€',
+      'locale': 'en_EU',
+      'label': 'Euro',
+      'name': 'Euro (€)',
+    },
+    {
+      'code': 'GBP',
+      'symbol': '£',
+      'locale': 'en_GB',
+      'label': 'British Pound',
+      'name': 'British Pound (£)',
+    },
+    {
+      'code': 'INR',
+      'symbol': '₹',
+      'locale': 'en_IN',
+      'label': 'Indian Rupee',
+      'name': 'Indian Rupee (₹)',
+    },
+    {
+      'code': 'SAR',
+      'symbol': 'SAR',
+      'locale': 'en_US',
+      'label': 'Saudi Riyal',
+      'name': 'Saudi Riyal (SAR)',
+    },
+    {
+      'code': 'AED',
+      'symbol': 'AED',
+      'locale': 'en_US',
+      'label': 'UAE Dirham',
+      'name': 'UAE Dirham (AED)',
+    },
   ];
 
   String _code = 'BDT';

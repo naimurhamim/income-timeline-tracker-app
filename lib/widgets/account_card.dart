@@ -5,7 +5,9 @@ import '../providers/account_provider.dart';
 import '../providers/currency_provider.dart';
 import '../services/auth_service.dart';
 import '../services/backup_service.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
+import 'app_animations.dart';
 import 'app_toast.dart';
 import 'glass_surface.dart';
 
@@ -224,7 +226,7 @@ class AccountCard extends StatelessWidget {
   ) async {
     final g = context.glass;
     final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppAnimatedDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: g.surface,
@@ -268,7 +270,7 @@ class AccountCard extends StatelessWidget {
   ) async {
     final g = context.glass;
     final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppAnimatedDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: g.surface,
@@ -300,7 +302,7 @@ class AccountCard extends StatelessWidget {
     if (confirmed != true) return;
     var res = await account.signOut(syncFirst: true);
     if (res == SignOutResult.syncFailedNeedsConfirmation && context.mounted) {
-      final force = await showDialog<bool>(
+      final force = await showAppAnimatedDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: g.surface,
@@ -474,7 +476,10 @@ class DataBackupTiles extends StatelessWidget {
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
           icon: const Icon(Icons.download_rounded, size: 15),
-          label: const Text('Export', style: TextStyle(fontSize: 12)),
+          label: Text(
+            'Export',
+            style: AppTheme.font(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
         ),
         const SizedBox(width: 6),
         OutlinedButton.icon(
@@ -486,7 +491,10 @@ class DataBackupTiles extends StatelessWidget {
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
           icon: const Icon(Icons.upload_file_outlined, size: 15),
-          label: const Text('Import', style: TextStyle(fontSize: 12)),
+          label: Text(
+            'Import',
+            style: AppTheme.font(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     );
@@ -527,7 +535,7 @@ class DataBackupTiles extends StatelessWidget {
       final parsed = await BackupService.instance.pickBackupFile();
       if (parsed == null || !context.mounted) return;
 
-      final choice = await showDialog<String>(
+      final choice = await showAppAnimatedDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: g.surface,

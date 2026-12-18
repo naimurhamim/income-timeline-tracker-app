@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -15,6 +14,7 @@ import '../providers/notification_provider.dart';
 import '../providers/update_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
 import '../widgets/glass_surface.dart';
@@ -449,7 +449,7 @@ class _DashboardHeroCard extends StatelessWidget {
                         ),
                         child: Text(
                           '$pct%',
-                          style: TextStyle(
+                          style: AppTheme.font(
                             color: g.isMinimal
                                 ? const Color(0xFF0A0A0B)
                                 : const Color(0xFF06160C),
@@ -508,7 +508,7 @@ class _DashboardHeroCard extends StatelessWidget {
                         pastOverdueLabel!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: AppTheme.font(
                           color:
                               g.isMinimal ? g.heroFg : const Color(0xFFFFECEC),
                           fontSize: 11.5,
@@ -728,7 +728,7 @@ class _UpcomingOverviewCard extends StatelessWidget {
                       ),
                       child: Text(
                         'NEXT UPCOMING',
-                        style: TextStyle(
+                        style: AppTheme.font(
                           color: g.onAccent,
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
@@ -745,7 +745,7 @@ class _UpcomingOverviewCard extends StatelessWidget {
                       ),
                       child: Text(
                         statusLabel,
-                        style: TextStyle(
+                        style: AppTheme.font(
                           color: statusColor,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
@@ -776,9 +776,12 @@ class _UpcomingOverviewCard extends StatelessWidget {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 icon: const Icon(Icons.check_rounded, size: 15),
-                label: const Text(
+                label: Text(
                   'Receive',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  style: AppTheme.font(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -811,7 +814,7 @@ class _UpcomingOverviewCard extends StatelessWidget {
                       ),
                       Text(
                         DateFormat('MMM').format(next.expectedDate).toUpperCase(),
-                        style: TextStyle(
+                        style: AppTheme.font(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
                           color: g.primary,
@@ -898,7 +901,7 @@ class _UpcomingOverviewCard extends StatelessWidget {
                           child: Text(
                             DateFormat('dd MMM').format(item.expectedDate),
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: AppTheme.font(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
                               color: g.textSecondary,
@@ -1037,7 +1040,7 @@ class _OverdueWarningIconState extends State<_OverdueWarningIcon> {
           color: g.isMinimal ? g.primary : g.danger,
           borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
-        textStyle: TextStyle(
+        textStyle: AppTheme.font(
           color: g.isMinimal ? g.onPrimary : Colors.white,
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
@@ -1082,7 +1085,6 @@ class _NotificationBell extends StatefulWidget {
 
 class _NotificationBellState extends State<_NotificationBell>
     with SingleTickerProviderStateMixin {
-  OverlayEntry? _overlayEntry;
   final _bellKey = GlobalKey();
   late AnimationController _shakeController;
 
@@ -1110,45 +1112,28 @@ class _NotificationBellState extends State<_NotificationBell>
 
   @override
   void dispose() {
-    _removeOverlay();
     _shakeController.dispose();
     super.dispose();
   }
 
-  void _togglePopup() {
-    if (_overlayEntry != null) {
-      _removeOverlay();
-    } else {
-      _showOverlay();
-    }
-  }
+  void _openPopup() {
+    final anchorRect = rectFromKey(_bellKey);
+    final anchorY = anchorRect != null ? anchorRect.bottom + 6 : 72.0;
 
-  void _removeOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
-
-  void _showOverlay() {
-    final renderBox =
-        _bellKey.currentContext?.findRenderObject() as RenderBox?;
-    if (renderBox == null) return;
-
-    final offset = renderBox.localToGlobal(Offset.zero);
-    final size = renderBox.size;
-
-    _overlayEntry = OverlayEntry(
-      builder: (_) => _NotificationPopup(
-        anchorY: offset.dy + size.height + 6,
+    showAppAnchoredPopup<void>(
+      context: context,
+      scaleAlignment: Alignment.topRight,
+      builder: (popupCtx) => _NotificationPopup(
+        anchorY: anchorY,
         isDark: widget.isDark,
         notifProvider: widget.notifProvider,
         updateProvider: widget.updateProvider,
         accountProvider: widget.accountProvider,
         onOpenUpdate: widget.onOpenUpdate,
         onOpenCloudBackup: widget.onOpenCloudBackup,
-        onDismiss: _removeOverlay,
+        onDismiss: () => Navigator.of(popupCtx).pop(),
       ),
     );
-    Overlay.of(context).insert(_overlayEntry!);
   }
 
   @override
@@ -1170,7 +1155,7 @@ class _NotificationBellState extends State<_NotificationBell>
           tooltip: 'Notifications',
           badgeCount: count,
           size: 42,
-          onTap: _togglePopup,
+          onTap: _openPopup,
         ),
       ),
     );
@@ -1214,9 +1199,10 @@ class _NotificationPopup extends StatelessWidget {
         notifProvider.items.isNotEmpty || updateInfo != null || showDrivePrompt;
 
     final cardContent = Container(
+      key: const Key('notification_popup_card'),
       constraints: const BoxConstraints(maxHeight: 420),
       decoration: BoxDecoration(
-        color: g.glassFillElevated,
+        color: g.surface,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: g.glassBorder),
         boxShadow: [
@@ -1242,7 +1228,7 @@ class _NotificationPopup extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   'Notifications',
-                  style: TextStyle(
+                  style: AppTheme.font(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: g.textPrimary,
@@ -1259,7 +1245,7 @@ class _NotificationPopup extends StatelessWidget {
                     ),
                     child: Text(
                       '$totalBadge new',
-                      style: TextStyle(
+                      style: AppTheme.font(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: g.primary,
@@ -1302,7 +1288,7 @@ class _NotificationPopup extends StatelessWidget {
                           children: [
                             Text(
                               'Update Available · v${updateInfo.latestVersion}',
-                              style: TextStyle(
+                              style: AppTheme.font(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                                 color: g.textPrimary,
@@ -1311,7 +1297,7 @@ class _NotificationPopup extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               'Tap to open Settings -> Check for Updates',
-                              style: TextStyle(
+                              style: AppTheme.font(
                                 fontSize: 11.5,
                                 color: g.textSecondary,
                               ),
@@ -1359,7 +1345,7 @@ class _NotificationPopup extends StatelessWidget {
                           children: [
                             Text(
                               'Google Drive Backup Off',
-                              style: TextStyle(
+                              style: AppTheme.font(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                                 color: g.textPrimary,
@@ -1368,7 +1354,7 @@ class _NotificationPopup extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               'Sign in anytime to auto-backup privately',
-                              style: TextStyle(
+                              style: AppTheme.font(
                                 fontSize: 11.5,
                                 color: g.textSecondary,
                               ),
@@ -1398,7 +1384,7 @@ class _NotificationPopup extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     'All clear! No upcoming reminders.',
-                    style: TextStyle(
+                    style: AppTheme.font(
                       fontSize: 13,
                       color: g.textSecondary,
                     ),
@@ -1441,7 +1427,7 @@ class _NotificationPopup extends StatelessWidget {
                 child: Center(
                   child: Text(
                     'Mark all as read',
-                    style: TextStyle(
+                    style: AppTheme.font(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                       color: g.primary,
@@ -1457,11 +1443,6 @@ class _NotificationPopup extends StatelessWidget {
 
     return Stack(
       children: [
-        GestureDetector(
-          onTap: onDismiss,
-          behavior: HitTestBehavior.opaque,
-          child: const SizedBox.expand(),
-        ),
         Positioned(
           left: left,
           top: anchorY,
@@ -1470,12 +1451,7 @@ class _NotificationPopup extends StatelessWidget {
             color: Colors.transparent,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(22),
-              child: g.isMinimal
-                  ? cardContent
-                  : BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                      child: cardContent,
-                    ),
+              child: cardContent,
             ),
           ),
         ),
@@ -1523,7 +1499,7 @@ class _NotificationTile extends StatelessWidget {
               children: [
                 Text(
                   item.title,
-                  style: TextStyle(
+                  style: AppTheme.font(
                     fontSize: 13,
                     fontWeight: isRead ? FontWeight.w500 : FontWeight.w700,
                     color: g.textPrimary,
@@ -1532,7 +1508,7 @@ class _NotificationTile extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   item.body,
-                  style: TextStyle(
+                  style: AppTheme.font(
                     fontSize: 12,
                     color: g.textSecondary,
                   ),

@@ -1,9 +1,9 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
+import 'app_animations.dart';
 
 /// Pure arithmetic evaluator used by the custom calculator keyboard.
 class CalculatorEvaluator {
@@ -132,11 +132,8 @@ Future<double?> showCalculatorKeyboard(
   required String currencySymbol,
   required String Function(double) formatAmount,
 }) {
-  return showModalBottomSheet<double>(
+  return showAppBlurredBottomSheet<double>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
     builder: (ctx) => _CalculatorBottomSheet(
       initialValue: initialValue,
       title: title,
@@ -283,23 +280,21 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          decoration: BoxDecoration(
-            color: g.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border(top: BorderSide(color: g.glassBorder, width: 1.2)),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            16,
-            10,
-            16,
-            16 + AppLayout.bottomSystemInset(context),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+      child: Container(
+        decoration: BoxDecoration(
+          color: g.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border(top: BorderSide(color: g.glassBorder, width: 1.2)),
+        ),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          10,
+          16,
+          16 + AppLayout.bottomSystemInset(context),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
               // Drag handle
               Container(
                 width: 40,
@@ -375,72 +370,74 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
                                         .withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: Text(
-                                diff > 0
-                                    ? '+${widget.formatAmount(diff)}'
-                                    : '-${widget.formatAmount(diff.abs())}',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: g.isMinimal
-                                      ? g.textPrimary
-                                      : (diff > 0
-                                          ? AppColors.success
-                                          : AppColors.error),
+                                child: Text(
+                                  diff > 0
+                                      ? '+${widget.formatAmount(diff)}'
+                                      : '-${widget.formatAmount(diff.abs())}',
+                                  style: AppTheme.font(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: g.isMinimal
+                                        ? g.textPrimary
+                                        : (diff > 0
+                                            ? AppColors.success
+                                            : AppColors.error),
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      reverse: true,
-                      child: Text(
-                        _expression,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: g.textSecondary,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 0.5,
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        reverse: true,
+                        child: Text(
+                          _expression,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: g.textSecondary,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    if (evaluated == null)
-                      Text(
-                        'Cannot divide by zero',
-                        style: TextStyle(
-                          color: g.isMinimal ? g.textPrimary : AppColors.error,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      )
-                    else if (evaluated < 0)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '${widget.currencySymbol}${CalculatorEvaluator.formatNumber(evaluated)}',
-                            style: TextStyle(
-                              color:
-                                  g.isMinimal ? g.textPrimary : AppColors.error,
-                              fontSize: 28,
-                              fontWeight: FontWeight.w800,
-                            ),
+                      const SizedBox(height: 4),
+                      if (evaluated == null)
+                        Text(
+                          'Cannot divide by zero',
+                          style: AppTheme.font(
+                            color:
+                                g.isMinimal ? g.textPrimary : AppColors.error,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
                           ),
-                          Text(
-                            'Amount cannot be negative',
-                            style: TextStyle(
-                              color: g.isMinimal
-                                  ? g.textSecondary
-                                  : AppColors.error,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                        )
+                      else if (evaluated < 0)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${widget.currencySymbol}${CalculatorEvaluator.formatNumber(evaluated)}',
+                              style: AppTheme.font(
+                                color: g.isMinimal
+                                    ? g.textPrimary
+                                    : AppColors.error,
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                          ),
-                        ],
-                      )
+                            Text(
+                              'Amount cannot be negative',
+                              style: AppTheme.font(
+                                color: g.isMinimal
+                                    ? g.textSecondary
+                                    : AppColors.error,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        )
                     else
                       FittedBox(
                         fit: BoxFit.scaleDown,
@@ -541,8 +538,7 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 
   Widget _buildRow(
@@ -601,27 +597,28 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
                   children: [
                     Icon(spec.icon, color: fgColor, size: 18),
                     const SizedBox(width: 4),
-                    Text(
-                      spec.label!,
-                      style: TextStyle(
-                        color: fgColor,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                      Text(
+                        spec.label!,
+                        style: AppTheme.font(
+                          color: fgColor,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                  ],
-                )
-              : spec.icon != null
-                  ? Icon(spec.icon, color: fgColor, size: 22)
-                  : Text(
-                      spec.label ?? '',
-                      style: TextStyle(
-                        color: fgColor,
-                        fontSize: spec.isOperator ? 22 : 20,
-                        fontWeight:
-                            spec.isOperator ? FontWeight.w700 : FontWeight.w600,
+                    ],
+                  )
+                : spec.icon != null
+                    ? Icon(spec.icon, color: fgColor, size: 22)
+                    : Text(
+                        spec.label ?? '',
+                        style: AppTheme.font(
+                          color: fgColor,
+                          fontSize: spec.isOperator ? 22 : 20,
+                          fontWeight: spec.isOperator
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                        ),
                       ),
-                    ),
         ),
       ),
     );

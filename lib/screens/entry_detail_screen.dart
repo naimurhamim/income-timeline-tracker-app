@@ -5,6 +5,7 @@ import '../models/entry.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
@@ -284,7 +285,10 @@ class _EntryDetailDialog extends StatelessWidget {
                             ),
                             label: Text(
                               'Delete',
-                              style: TextStyle(color: g.danger),
+                              style: AppTheme.font(
+                                fontWeight: FontWeight.w600,
+                                color: g.danger,
+                              ),
                             ),
                             style: OutlinedButton.styleFrom(
                               side: BorderSide(
@@ -377,9 +381,9 @@ class _EntryDetailDialog extends StatelessWidget {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
+          FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
+            style: FilledButton.styleFrom(
               backgroundColor: g.isMinimal ? g.primary : AppColors.error,
               foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
             ),
@@ -531,7 +535,7 @@ class EntryDetailScreen extends StatelessWidget {
                           children: [
                             Text(
                               currencyFormat.format(entry.amount),
-                              style: const TextStyle(
+                              style: AppTheme.font(
                                 color: Colors.white,
                                 fontSize: 36,
                                 fontWeight: FontWeight.w800,
@@ -541,7 +545,7 @@ class EntryDetailScreen extends StatelessWidget {
                             Text(
                               entry.title,
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: AppTheme.font(
                                 color: Colors.white.withValues(alpha: 0.9),
                                 fontSize: 17,
                                 fontWeight: FontWeight.w600,
@@ -620,7 +624,7 @@ class EntryDetailScreen extends StatelessWidget {
           Expanded(
             child: Text(
               statusText,
-              style: TextStyle(
+              style: AppTheme.font(
                 color: statusColor,
                 fontSize: 15.5,
                 fontWeight: FontWeight.w700,
@@ -807,13 +811,13 @@ class EntryDetailScreen extends StatelessWidget {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
+          FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
               context.read<EntryProvider>().deleteEntry(entry.id);
               Navigator.pop(context);
             },
-            style: ElevatedButton.styleFrom(
+            style: FilledButton.styleFrom(
               backgroundColor: g.isMinimal ? g.primary : AppColors.error,
               foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
             ),

@@ -160,6 +160,7 @@ class _AppInitializerState extends State<AppInitializer>
   }
 
   Future<void> _initializeApp() async {
+    unawaited(AppTheme.preloadFonts());
     try {
       final themeProvider =
           Provider.of<ThemeProvider>(context, listen: false);

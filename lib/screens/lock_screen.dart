@@ -6,7 +6,9 @@ import '../data/data_repository.dart';
 import '../providers/account_provider.dart';
 import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
+import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
 import 'pin_setup_screen.dart';
 
@@ -141,7 +143,7 @@ class _LockScreenState extends State<LockScreen>
         account != null && account.isSignedIn && account.isAvailable;
     final hasQuestion = _authService.hasRecoveryQuestion;
 
-    await showDialog<void>(
+    await showAppAnimatedDialog<void>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: g.surface,
@@ -248,7 +250,7 @@ class _LockScreenState extends State<LockScreen>
   }
 
   Future<void> _resetViaRecoveryQuestion() async {
-    final verified = await showDialog<bool>(
+    final verified = await showAppAnimatedDialog<bool>(
       context: context,
       builder: (_) => _SecurityAnswerDialog(authService: _authService),
     );
@@ -269,7 +271,7 @@ class _LockScreenState extends State<LockScreen>
   }
 
   Future<void> _resetAndWipeDevice(AccountProvider? account) async {
-    final wiped = await showDialog<bool>(
+    final wiped = await showAppAnimatedDialog<bool>(
       context: context,
       builder: (_) => _ConfirmWipeDialog(
         account: account,
@@ -335,9 +337,9 @@ class _LockScreenState extends State<LockScreen>
                         ),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
+                      Text(
                         'H-AssetFlow',
-                        style: TextStyle(
+                        style: AppTheme.font(
                           color: Colors.white,
                           fontSize: 24,
                           fontWeight: FontWeight.w800,
@@ -346,7 +348,7 @@ class _LockScreenState extends State<LockScreen>
                       const SizedBox(height: 8),
                       Text(
                         'Enter your PIN',
-                        style: TextStyle(
+                        style: AppTheme.font(
                           color: Colors.white.withValues(alpha: 0.7),
                           fontSize: 14,
                         ),
@@ -384,7 +386,7 @@ class _LockScreenState extends State<LockScreen>
                                   child: Text(
                                     account.email,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
+                                    style: AppTheme.font(
                                       color: Colors.white.withValues(alpha: 0.9),
                                       fontSize: 12,
                                       fontWeight: FontWeight.w500,
@@ -450,7 +452,7 @@ class _LockScreenState extends State<LockScreen>
                           child: Text(
                             displayError,
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: AppTheme.font(
                               color: g.isMinimal
                                   ? const Color(0xFFD4D4D8)
                                   : const Color(0xFFFF6B6B),
@@ -497,7 +499,7 @@ class _LockScreenState extends State<LockScreen>
                         onPressed: () => _showForgotPinDialog(context, account),
                         child: Text(
                           'Forgot PIN?',
-                          style: TextStyle(
+                          style: AppTheme.font(
                             color: Colors.white.withValues(alpha: 0.85),
                             fontWeight: FontWeight.w600,
                             decoration: TextDecoration.underline,
@@ -546,7 +548,7 @@ class _LockScreenState extends State<LockScreen>
           child: Center(
             child: Text(
               digit,
-              style: const TextStyle(
+              style: AppTheme.font(
                 color: Colors.white,
                 fontSize: 24,
                 fontWeight: FontWeight.w500,
@@ -639,7 +641,6 @@ class _SecurityAnswerDialogState extends State<_SecurityAnswerDialog> {
               autofocus: true,
               decoration: const InputDecoration(
                 labelText: 'Your Answer',
-                border: OutlineInputBorder(),
               ),
               onSubmitted: (_) => _verify(),
             ),
@@ -742,7 +743,6 @@ class _ConfirmWipeDialogState extends State<_ConfirmWipeDialog> {
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(
                 hintText: 'Type RESET to confirm',
-                border: OutlineInputBorder(),
               ),
               onChanged: (_) => setState(() {}),
             ),
@@ -757,8 +757,8 @@ class _ConfirmWipeDialogState extends State<_ConfirmWipeDialog> {
         FilledButton(
           key: const Key('confirm_reset_button'),
           style: FilledButton.styleFrom(
-            backgroundColor: g.danger,
-            foregroundColor: Colors.white,
+            backgroundColor: g.isMinimal ? g.primary : g.danger,
+            foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
           ),
           onPressed: canErase ? _wipe : null,
           child: Text(_wiping ? 'Erasing...' : 'Erase & Reset'),

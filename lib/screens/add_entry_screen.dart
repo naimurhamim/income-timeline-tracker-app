@@ -8,6 +8,7 @@ import '../providers/category_provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
@@ -134,9 +135,10 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                                   value: Text(
                                     DateFormat('EEE, MMM d, yyyy')
                                         .format(_receivedDate ?? DateTime.now()),
-                                    style: TextStyle(
-                                      color:
-                                          g.isMinimal ? g.textPrimary : g.success,
+                                    style: AppTheme.font(
+                                      color: g.isMinimal
+                                          ? g.textPrimary
+                                          : g.success,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
@@ -153,7 +155,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                                   children: [
                                     Text(
                                       _isRecurring ? 'Auto-repeat' : 'One-time',
-                                      style: TextStyle(
+                                      style: AppTheme.font(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
                                         color: _isRecurring
@@ -248,7 +250,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
           controller: _amountController,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: AppTheme.font(
             fontSize: 34,
             fontWeight: FontWeight.w900,
             letterSpacing: -1.0,
@@ -256,7 +258,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
           ),
           decoration: receiptBorderlessDecoration(
             hintText: '${currency.symbol}0',
-            hintStyle: TextStyle(
+            hintStyle: AppTheme.font(
               fontSize: 34,
               fontWeight: FontWeight.w900,
               letterSpacing: -1.0,
@@ -322,46 +324,9 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
               ),
             ),
             const Spacer(),
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                key: const Key('entry_custom_category_chip'),
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  _showAddCategoryDialog(categoryProvider);
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: g.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                    border: Border.all(color: g.border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.add_rounded,
-                        size: 13,
-                        color: g.isMinimal ? g.textPrimary : g.primary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Custom',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: g.isMinimal ? g.textPrimary : g.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            ReceiptHeaderCustomChip(
+              chipKey: const Key('entry_custom_category_chip'),
+              onTap: () => _showAddCategoryDialog(categoryProvider),
             ),
           ],
         ),
@@ -455,9 +420,9 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Cancel'),
             ),
-            ElevatedButton(
+            FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              style: ElevatedButton.styleFrom(
+              style: FilledButton.styleFrom(
                 backgroundColor: g.isMinimal ? g.primary : AppColors.error,
                 foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
               ),
@@ -596,7 +561,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     final firstAllowed = DateTime(2020);
     final safeInitial =
         _selectedDate.isBefore(firstAllowed) ? firstAllowed : _selectedDate;
-    final picked = await showDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: safeInitial,
       firstDate: firstAllowed,
@@ -612,7 +577,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     final candidate = _receivedDate ?? DateTime.now();
     final safeInitial =
         candidate.isBefore(firstAllowed) ? firstAllowed : candidate;
-    final picked = await showDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: safeInitial,
       firstDate: firstAllowed,
@@ -629,7 +594,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
         _recurringEndDate ?? DateTime.now().add(const Duration(days: 180));
     final safeInitial =
         candidate.isBefore(firstAllowed) ? firstAllowed : candidate;
-    final picked = await showDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: safeInitial,
       firstDate: firstAllowed,
@@ -786,7 +751,14 @@ class _AddCustomCategoryDialogState extends State<_AddCustomCategoryDialog> {
               decoration: const InputDecoration(hintText: 'Category name'),
             ),
             const SizedBox(height: 16),
-            const Text('Icon'),
+            Text(
+              'Icon',
+              style: AppTheme.font(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: g.textSecondary,
+              ),
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -811,39 +783,48 @@ class _AddCustomCategoryDialogState extends State<_AddCustomCategoryDialog> {
                 );
               }).toList(),
             ),
-            const SizedBox(height: 16),
-            const Text('Color'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: AppColors.categoryColors.map((color) {
-                final hex =
-                    '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
-                final isSelected = _selectedColor == hex;
-                return GestureDetector(
-                  onTap: () => setState(() => _selectedColor = hex),
-                  child: Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: isSelected
-                          ? Border.all(color: Colors.white, width: 3)
+            if (!g.isMinimal) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Color',
+                style: AppTheme.font(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: g.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: AppColors.categoryColors.map((color) {
+                  final hex =
+                      '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+                  final isSelected = _selectedColor == hex;
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedColor = hex),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: isSelected
+                            ? Border.all(color: Colors.white, width: 3)
+                            : null,
+                      ),
+                      child: isSelected
+                          ? const Icon(
+                              Icons.check,
+                              color: Colors.white,
+                              size: 17,
+                            )
                           : null,
                     ),
-                    child: isSelected
-                        ? const Icon(
-                            Icons.check,
-                            color: Colors.white,
-                            size: 17,
-                          )
-                        : null,
-                  ),
-                );
-              }).toList(),
-            ),
+                  );
+                }).toList(),
+              ),
+            ],
           ],
         ),
       ),
