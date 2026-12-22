@@ -1,8 +1,29 @@
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import '../data/data_repository.dart';
+import '../models/entry.dart';
 import '../models/wallet.dart';
+import '../models/wallet_transaction.dart';
 
-/// Manages liquid cash & spending accounts (Bank, bKash, Nagad, Cash, custom).
+/// Preview of wallet balance changes required when undoing a received entry.
+class UndoWalletImpact {
+  final String sourceEntryId;
+  final Map<String, double> walletDeltas;
+  final int affectedTransactionCount;
+  final int transferCount;
+
+  const UndoWalletImpact({
+    required this.sourceEntryId,
+    required this.walletDeltas,
+    required this.affectedTransactionCount,
+    required this.transferCount,
+  });
+
+  bool get isEmpty => walletDeltas.isEmpty;
+}
+
+/// Manages liquid cash & spending accounts, timestamped wallet ledger activity,
+/// transfers, and multi-hop cascading undo on reversed receipts.
 class WalletProvider extends ChangeNotifier {
   WalletProvider() {
     DataStore.instance.addListener(_onRepositoryChanged);
@@ -11,15 +32,35 @@ class WalletProvider extends ChangeNotifier {
   DataRepository get _repo => DataStore.instance.repo;
 
   List<WalletModel> _wallets = [];
+  List<WalletTransaction> _transactions = [];
   bool _isLoading = false;
   String? _selectedTypeFilter;
   String _searchQuery = '';
   VoidCallback? _onDataChanged;
 
   List<WalletModel> get allWallets => _wallets;
+  List<WalletTransaction> get allTransactions =>
+      List.unmodifiable(_transactions);
   bool get isLoading => _isLoading;
   String? get selectedTypeFilter => _selectedTypeFilter;
   String get searchQuery => _searchQuery;
+
+  WalletModel? getById(String id) {
+    for (final w in _wallets) {
+      if (w.id == id) return w;
+    }
+    return null;
+  }
+
+  List<WalletTransaction> transactionsForWallet(String walletId) {
+    return _transactions
+        .where((tx) => tx.fromWalletId == walletId || tx.toWalletId == walletId)
+        .toList();
+  }
+
+  List<WalletTransaction> transactionsForSourceEntry(String entryId) {
+    return _transactions.where((tx) => tx.sourceEntryId == entryId).toList();
+  }
 
   void setOnDataChanged(VoidCallback? callback) {
     _onDataChanged = callback;
@@ -102,13 +143,19 @@ class WalletProvider extends ChangeNotifier {
 
     try {
       final loaded = await repo.getWallets();
+      final loadedTxs = await repo.getWalletTransactions();
       if (!identical(repo, DataStore.instance.repo)) return;
       _wallets = loaded;
+      _transactions = loadedTxs;
 
       if (repo.isCloud && preferServer) {
-        repo.getWallets(preferServer: true).then((fresh) {
+        Future.wait([
+          repo.getWallets(preferServer: true),
+          repo.getWalletTransactions(preferServer: true),
+        ]).then((results) {
           if (!identical(repo, DataStore.instance.repo)) return;
-          _wallets = fresh;
+          _wallets = results[0] as List<WalletModel>;
+          _transactions = results[1] as List<WalletTransaction>;
           notifyListeners();
         }).catchError((Object e) {
           debugPrint('Background wallet refresh failed: $e');
@@ -138,6 +185,286 @@ class WalletProvider extends ChangeNotifier {
     await _repo.deleteWallet(id);
     await loadWallets();
     _onDataChanged?.call();
+  }
+
+  /// Ensures a default `"Bank Account"` wallet exists so received income always
+  /// has an automatic landing account even when the user skips wallet choice.
+  Future<WalletModel> ensureDefaultBankAccount() async {
+    final current = await _repo.getWallets();
+    for (final w in current) {
+      if (w.id == WalletModel.defaultBankAccountId ||
+          w.title.trim().toLowerCase() ==
+              WalletModel.defaultBankAccountTitle.toLowerCase()) {
+        return w;
+      }
+    }
+    final bank = WalletModel.defaultBankAccount();
+    await _repo.saveWallet(bank);
+    return bank;
+  }
+
+  /// Credits [receivedEntry.amount] into [targetWalletId] (or auto `"Bank Account"`
+  /// if null) and logs an [income_credit] ledger transaction linked to [receivedEntry.id].
+  Future<WalletModel> recordIncomeCredit({
+    required EntryModel receivedEntry,
+    String? targetWalletId,
+  }) async {
+    WalletModel? target;
+    if (targetWalletId != null) {
+      final current = await _repo.getWallets();
+      for (final w in current) {
+        if (w.id == targetWalletId) {
+          target = w;
+          break;
+        }
+      }
+    }
+    target ??= await ensureDefaultBankAccount();
+
+    final now = receivedEntry.receivedDate ?? DateTime.now();
+    final updated = target.copyWith(
+      balance: target.balance + receivedEntry.amount,
+      updatedAt: now,
+    );
+    final tx = WalletTransaction(
+      type: WalletTransaction.typeIncomeCredit,
+      toWalletId: target.id,
+      amount: receivedEntry.amount,
+      sourceEntryId: receivedEntry.id,
+      note: receivedEntry.title,
+      timestamp: now,
+    );
+
+    await _repo.saveWallet(updated);
+    await _repo.saveWalletTransaction(tx);
+    await loadWallets();
+    _onDataChanged?.call();
+    return updated;
+  }
+
+  /// Remaining unallocated amount of [sourceEntryId] currently residing in [walletId].
+  double remainingUnallocatedForSource(String walletId, String sourceEntryId) {
+    double inflow = 0;
+    double outflow = 0;
+    for (final tx in _transactions) {
+      if (tx.sourceEntryId != sourceEntryId) continue;
+      if (tx.toWalletId == walletId) {
+        inflow += tx.amount;
+      }
+      if (tx.fromWalletId == walletId) {
+        outflow += tx.amount;
+      }
+    }
+    return math.max(0.0, inflow - outflow);
+  }
+
+  /// Recent received-entry deposits that still have unallocated funds inside [walletId].
+  List<({String sourceEntryId, String label, double remaining, DateTime timestamp})>
+      activeDepositSourcesForWallet(String walletId) {
+    final seen = <String>{};
+    final result = <({
+      String sourceEntryId,
+      String label,
+      double remaining,
+      DateTime timestamp,
+    })>[];
+
+    for (final tx in _transactions) {
+      final sourceId = tx.sourceEntryId;
+      if (sourceId == null || tx.toWalletId != walletId) continue;
+      if (!seen.add(sourceId)) continue;
+      final remaining = remainingUnallocatedForSource(walletId, sourceId);
+      if (remaining >= 0.01) {
+        final label = (tx.note != null && tx.note!.trim().isNotEmpty)
+            ? tx.note!.trim()
+            : 'Income Deposit';
+        result.add((
+          sourceEntryId: sourceId,
+          label: label,
+          remaining: remaining,
+          timestamp: tx.timestamp,
+        ));
+      }
+    }
+    return result;
+  }
+
+  /// Transfers [amount] from [fromWalletId] to [toWalletId], preserving multi-hop
+  /// traceability to [linkedSourceEntryId] up to its remaining balance in [fromWalletId].
+  Future<bool> transferBetweenWallets({
+    required String fromWalletId,
+    required String toWalletId,
+    required double amount,
+    String? linkedSourceEntryId,
+    String? note,
+  }) async {
+    if (fromWalletId == toWalletId || amount <= 0) return false;
+    final wallets = await _repo.getWallets();
+    WalletModel? fromWallet;
+    WalletModel? toWallet;
+    for (final w in wallets) {
+      if (w.id == fromWalletId) fromWallet = w;
+      if (w.id == toWalletId) toWallet = w;
+    }
+    if (fromWallet == null || toWallet == null) return false;
+
+    final now = DateTime.now();
+    final updatedFrom = fromWallet.copyWith(
+      balance: math.max(0.0, fromWallet.balance - amount),
+      updatedAt: now,
+    );
+    final updatedTo = toWallet.copyWith(
+      balance: toWallet.balance + amount,
+      updatedAt: now,
+    );
+
+    final cleanNote = (note != null && note.trim().isNotEmpty)
+        ? note.trim()
+        : '${fromWallet.title} → ${toWallet.title}';
+
+    await _repo.saveWallet(updatedFrom);
+    await _repo.saveWallet(updatedTo);
+
+    if (linkedSourceEntryId != null && linkedSourceEntryId.isNotEmpty) {
+      final remaining = remainingUnallocatedForSource(
+        fromWalletId,
+        linkedSourceEntryId,
+      );
+      final linkedPortion = math.min(amount, remaining);
+      final unlinkedPortion = math.max(0.0, amount - linkedPortion);
+
+      if (linkedPortion > 0.001) {
+        await _repo.saveWalletTransaction(
+          WalletTransaction(
+            type: WalletTransaction.typeTransfer,
+            fromWalletId: fromWalletId,
+            toWalletId: toWalletId,
+            amount: linkedPortion,
+            sourceEntryId: linkedSourceEntryId,
+            note: cleanNote,
+            timestamp: now,
+          ),
+        );
+      }
+      if (unlinkedPortion > 0.001) {
+        await _repo.saveWalletTransaction(
+          WalletTransaction(
+            type: WalletTransaction.typeTransfer,
+            fromWalletId: fromWalletId,
+            toWalletId: toWalletId,
+            amount: unlinkedPortion,
+            sourceEntryId: null,
+            note: cleanNote,
+            timestamp: now,
+          ),
+        );
+      }
+    } else {
+      await _repo.saveWalletTransaction(
+        WalletTransaction(
+          type: WalletTransaction.typeTransfer,
+          fromWalletId: fromWalletId,
+          toWalletId: toWalletId,
+          amount: amount,
+          sourceEntryId: null,
+          note: cleanNote,
+          timestamp: now,
+        ),
+      );
+    }
+
+    await loadWallets();
+    _onDataChanged?.call();
+    return true;
+  }
+
+  /// Adjusts [wallet.balance] directly and records a timestamped [manual_adjust] entry.
+  Future<void> adjustWalletBalance({
+    required WalletModel wallet,
+    required double newBalance,
+    String? note,
+  }) async {
+    final safeBalance = math.max(0.0, newBalance);
+    final diff = safeBalance - wallet.balance;
+    final now = DateTime.now();
+    await _repo.saveWallet(
+      wallet.copyWith(balance: safeBalance, updatedAt: now),
+    );
+    if (diff.abs() >= 0.01) {
+      await _repo.saveWalletTransaction(
+        WalletTransaction(
+          type: WalletTransaction.typeManualAdjust,
+          fromWalletId: diff < 0 ? wallet.id : null,
+          toWalletId: diff > 0 ? wallet.id : null,
+          amount: diff.abs(),
+          note: (note != null && note.trim().isNotEmpty)
+              ? note.trim()
+              : 'Manual balance update',
+          timestamp: now,
+        ),
+      );
+    }
+    await loadWallets();
+    _onDataChanged?.call();
+  }
+
+  /// Computes exact net balance changes per wallet caused by [entryId] (including
+  /// all downstream linked transfers).
+  UndoWalletImpact previewUndoForEntry(String entryId) {
+    final deltas = <String, double>{};
+    var txCount = 0;
+    var transfers = 0;
+
+    for (final tx in _transactions) {
+      if (tx.sourceEntryId != entryId) continue;
+      txCount++;
+      if (tx.type == WalletTransaction.typeTransfer) transfers++;
+      if (tx.toWalletId != null) {
+        deltas[tx.toWalletId!] = (deltas[tx.toWalletId!] ?? 0.0) + tx.amount;
+      }
+      if (tx.fromWalletId != null) {
+        deltas[tx.fromWalletId!] =
+            (deltas[tx.fromWalletId!] ?? 0.0) - tx.amount;
+      }
+    }
+
+    deltas.removeWhere((_, v) => v.abs() < 0.005);
+    return UndoWalletImpact(
+      sourceEntryId: entryId,
+      walletDeltas: deltas,
+      affectedTransactionCount: txCount,
+      transferCount: transfers,
+    );
+  }
+
+  /// Reverses the original deposit and every linked downstream transfer for [entryId],
+  /// removing those transactions from the ledger cleanly.
+  Future<int> undoTransactionsForEntry(String entryId) async {
+    final impact = previewUndoForEntry(entryId);
+    if (impact.affectedTransactionCount == 0) return 0;
+
+    final wallets = await _repo.getWallets();
+    final now = DateTime.now();
+
+    for (final entry in impact.walletDeltas.entries) {
+      WalletModel? wallet;
+      for (final w in wallets) {
+        if (w.id == entry.key) {
+          wallet = w;
+          break;
+        }
+      }
+      if (wallet == null) continue;
+      final restored = math.max(0.0, wallet.balance - entry.value);
+      await _repo.saveWallet(
+        wallet.copyWith(balance: restored, updatedAt: now),
+      );
+    }
+
+    await _repo.deleteWalletTransactionsBySourceEntry(entryId);
+    await loadWallets();
+    _onDataChanged?.call();
+    return impact.affectedTransactionCount;
   }
 
   void setTypeFilter(String? type) {

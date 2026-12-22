@@ -294,17 +294,26 @@ class EntryProvider extends ChangeNotifier {
     await _reloadAfterWrite();
   }
 
-  Future<void> markReceived(String id, {DateTime? receivedDate}) async {
+  Future<EntryModel?> markReceived(
+    String id, {
+    DateTime? receivedDate,
+    double? actualAmount,
+  }) async {
     final entry = getById(id);
-    if (entry == null) return;
+    if (entry == null) return null;
     final effectiveReceivedDate = receivedDate ?? DateTime.now();
+    final effectiveAmount = (actualAmount != null && actualAmount > 0)
+        ? actualAmount
+        : entry.amount;
+    late final EntryModel savedReceived;
 
     if (entry.isRecurring && entry.recurringType != null) {
       final nextDate = entry.getNextRecurringDate();
 
       // 1) Insert a received snapshot copy so it appears in the received list
-      final receivedCopy = entry.copyWith(
+      savedReceived = entry.copyWith(
         id: EntryModel.newId(), // new record
+        amount: effectiveAmount,
         isRecurring: false,
         recurringType: null,
         recurringEndDate: null,
@@ -312,7 +321,7 @@ class EntryProvider extends ChangeNotifier {
         receivedDate: effectiveReceivedDate,
         parentId: entry.id, // link back to the recurring original
       );
-      await _repo.saveEntry(receivedCopy);
+      await _repo.saveEntry(savedReceived);
 
       if (nextDate != null) {
         // 2a) Advance the recurring entry to its next cycle
@@ -328,13 +337,16 @@ class EntryProvider extends ChangeNotifier {
       }
     } else {
       // Non-recurring: simply mark as received
-      await _repo.saveEntry(entry.copyWith(
+      savedReceived = entry.copyWith(
+        amount: effectiveAmount,
         isReceived: true,
         receivedDate: effectiveReceivedDate,
-      ));
+      );
+      await _repo.saveEntry(savedReceived);
     }
 
     await _reloadAfterWrite();
+    return savedReceived;
   }
 
   Future<void> markUnreceived(String id) async {
@@ -372,6 +384,118 @@ class EntryProvider extends ChangeNotifier {
     }
 
     await _reloadAfterWrite();
+  }
+
+  /// Total received earnings attributed to [investmentId].
+  double totalEarnedForInvestment(String investmentId) {
+    return _allReceived
+        .where((e) => e.linkedInvestmentId == investmentId)
+        .fold(0.0, (sum, e) => sum + e.amount);
+  }
+
+  /// All income entries (upcoming and received) linked to [investmentId].
+  List<EntryModel> entriesForInvestment(String investmentId) {
+    return _all
+        .where((e) => e.linkedInvestmentId == investmentId)
+        .toList();
+  }
+
+  /// Upcoming income entries linked to [investmentId].
+  List<EntryModel> upcomingEntriesForInvestment(String investmentId) {
+    return _allUpcoming
+        .where((e) => e.linkedInvestmentId == investmentId)
+        .toList();
+  }
+
+  /// Removes upcoming scheduled payouts linked to [investmentId] while
+  /// preserving all already-received historical records.
+  Future<void> deleteUpcomingEntriesForInvestment(String investmentId) async {
+    final toRemove = upcomingEntriesForInvestment(investmentId);
+    if (toRemove.isEmpty) return;
+    for (final entry in toRemove) {
+      await _repo.deleteEntry(entry.id);
+    }
+    await _reloadAfterWrite();
+  }
+
+  /// Entries occurring on calendar [date], including recurring projections in
+  /// that month for non-received schedules.
+  List<EntryModel> entriesOnDate(DateTime date) {
+    final targetDay = DateTime(date.year, date.month, date.day);
+    final matches = <EntryModel>[];
+
+    for (final entry in _all) {
+      if (entry.isReceived) {
+        final r = entry.receivedDate ?? entry.expectedDate;
+        if (r.year == targetDay.year &&
+            r.month == targetDay.month &&
+            r.day == targetDay.day) {
+          matches.add(entry);
+        }
+        continue;
+      }
+
+      if (entry.expectedDate.year == targetDay.year &&
+          entry.expectedDate.month == targetDay.month &&
+          entry.expectedDate.day == targetDay.day) {
+        matches.add(entry);
+        continue;
+      }
+
+      if (entry.isRecurring && entry.recurringType != null) {
+        DateTime? nextDate = entry.getNextRecurringDate();
+        while (nextDate != null &&
+            DateTime(nextDate.year, nextDate.month, nextDate.day)
+                .compareTo(targetDay) <=
+                0) {
+          if (nextDate.year == targetDay.year &&
+              nextDate.month == targetDay.month &&
+              nextDate.day == targetDay.day) {
+            matches.add(entry);
+            break;
+          }
+          final prev = nextDate;
+          nextDate =
+              entry.copyWith(expectedDate: nextDate).getNextRecurringDate();
+          if (nextDate != null && !nextDate.isAfter(prev)) break;
+        }
+      }
+    }
+    return matches;
+  }
+
+  /// Day numbers (1..31) in [year]/[month] that have at least one payout.
+  Set<int> payoutDaysInMonth(int year, int month) {
+    final days = <int>{};
+    final nextMonthStart = DateTime(year, month + 1, 1);
+
+    for (final entry in _all) {
+      if (entry.isReceived) {
+        final r = entry.receivedDate ?? entry.expectedDate;
+        if (r.year == year && r.month == month) {
+          days.add(r.day);
+        }
+        continue;
+      }
+
+      if (entry.expectedDate.year == year && entry.expectedDate.month == month) {
+        days.add(entry.expectedDate.day);
+      }
+
+      if (entry.isRecurring && entry.recurringType != null) {
+        DateTime? nextDate = entry.getNextRecurringDate();
+        while (nextDate != null && nextDate.isBefore(nextMonthStart)) {
+          if (nextDate.year == year && nextDate.month == month) {
+            days.add(nextDate.day);
+          }
+          final prev = nextDate;
+          nextDate =
+              entry.copyWith(expectedDate: nextDate).getNextRecurringDate();
+          if (nextDate != null && !nextDate.isAfter(prev)) break;
+        }
+      }
+    }
+    return days;
   }
 
   Future<void> _reloadAfterWrite() async {

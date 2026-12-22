@@ -46,8 +46,23 @@ class WalletModel {
         createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now();
 
+  static const String defaultBankAccountId = 'default_bank_account';
+  static const String defaultBankAccountTitle = 'Bank Account';
+
   /// Generates a new unique wallet ID.
   static String newId() => _uuid.v4();
+
+  /// Auto-created landing wallet when received income has no specific account chosen.
+  factory WalletModel.defaultBankAccount({double balance = 0}) {
+    return WalletModel(
+      id: defaultBankAccountId,
+      title: defaultBankAccountTitle,
+      balance: balance,
+      type: 'Bank',
+      icon: 'account_balance',
+      color: '#14452F',
+    );
+  }
 
   /// Built-in liquid cash & wallet account types.
   static const List<WalletTypePreset> defaultTypes = [

@@ -13,6 +13,7 @@ import 'category_provider.dart';
 import 'currency_provider.dart';
 import 'entry_provider.dart';
 import 'investment_provider.dart';
+import 'net_worth_provider.dart';
 import 'notification_provider.dart';
 import 'wallet_provider.dart';
 
@@ -53,6 +54,7 @@ class AccountProvider extends ChangeNotifier {
   EntryProvider? _entries;
   InvestmentProvider? _investments;
   WalletProvider? _wallets;
+  NetWorthProvider? _netWorth;
   CurrencyProvider? _currency;
   AuthService? _auth;
   NotificationProvider? _notifications;
@@ -104,6 +106,7 @@ class AccountProvider extends ChangeNotifier {
     required EntryProvider entries,
     required InvestmentProvider investments,
     required WalletProvider wallets,
+    NetWorthProvider? netWorth,
     required CurrencyProvider currency,
     AuthService? auth,
     NotificationProvider? notifications,
@@ -112,6 +115,7 @@ class AccountProvider extends ChangeNotifier {
     _entries = entries;
     _investments = investments;
     _wallets = wallets;
+    _netWorth = netWorth;
     _currency = currency;
     _auth = auth;
     _notifications = notifications;
@@ -120,6 +124,7 @@ class AccountProvider extends ChangeNotifier {
     entries.setOnDataChanged(scheduleAutoBackup);
     investments.setOnDataChanged(scheduleAutoBackup);
     wallets.setOnDataChanged(scheduleAutoBackup);
+    netWorth?.setOnDataChanged(scheduleAutoBackup);
     currency.setOnDataChanged(scheduleAutoBackup);
     auth?.setOnSecurityChanged(scheduleAutoBackup);
   }
@@ -403,6 +408,7 @@ class AccountProvider extends ChangeNotifier {
       await _entries?.loadAll();
       await _investments?.loadInvestments();
       await _wallets?.loadWallets();
+      await _netWorth?.loadSnapshots();
     } finally {
       _suppressAutoSync = false;
     }
@@ -682,14 +688,18 @@ class AccountProvider extends ChangeNotifier {
     final entries = await repo.getEntries();
     final investments = await repo.getInvestments();
     final wallets = await repo.getWallets();
+    final walletTransactions = await repo.getWalletTransactions();
+    final netWorthSnapshots = await repo.getNetWorthSnapshots();
     return CloudBackupPayload(
-      schemaVersion: 5,
+      schemaVersion: 6,
       updatedAt: DateTime.now(),
       currencyCode: currencyCode,
       categories: categories,
       entries: entries,
       investments: investments,
       wallets: wallets,
+      walletTransactions: walletTransactions,
+      netWorthSnapshots: netWorthSnapshots,
       security: _auth?.exportSecuritySettings(),
     );
   }
@@ -714,6 +724,8 @@ class AccountProvider extends ChangeNotifier {
         entries: payload.entries,
         investments: payload.investments,
         wallets: payload.wallets,
+        walletTransactions: payload.walletTransactions,
+        netWorthSnapshots: payload.netWorthSnapshots,
       );
       if (_currency != null && payload.currencyCode.isNotEmpty) {
         await _currency!.applyRestoredCurrency(payload.currencyCode);
@@ -722,6 +734,7 @@ class AccountProvider extends ChangeNotifier {
       await _entries?.loadAll();
       await _investments?.loadInvestments();
       await _wallets?.loadWallets();
+      await _netWorth?.loadSnapshots();
       _entries?.syncNotificationsAndAlerts();
     } finally {
       _suppressAutoSync = false;

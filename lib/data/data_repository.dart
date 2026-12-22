@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 import '../models/category.dart';
 import '../models/entry.dart';
 import '../models/investment.dart';
+import '../models/net_worth_snapshot.dart';
 import '../models/wallet.dart';
+import '../models/wallet_transaction.dart';
 
 /// Common storage interface used by the providers.
 ///
@@ -32,6 +34,20 @@ abstract class DataRepository {
   Future<void> saveWallet(WalletModel wallet);
   Future<void> deleteWallet(String id);
 
+  // Wallet Transactions & Ledger
+  Future<List<WalletTransaction>> getWalletTransactions({
+    bool preferServer = false,
+  });
+  Future<void> saveWalletTransaction(WalletTransaction transaction);
+  Future<void> deleteWalletTransaction(String id);
+  Future<void> deleteWalletTransactionsBySourceEntry(String sourceEntryId);
+
+  // Monthly Net Worth Snapshots
+  Future<List<NetWorthSnapshot>> getNetWorthSnapshots({
+    bool preferServer = false,
+  });
+  Future<void> saveNetWorthSnapshot(NetWorthSnapshot snapshot);
+
   /// Inserts or replaces many records at once.
   ///
   /// When [waitForServer] is true (cloud only) the future completes only
@@ -41,6 +57,8 @@ abstract class DataRepository {
     List<EntryModel> entries = const [],
     List<InvestmentModel> investments = const [],
     List<WalletModel> wallets = const [],
+    List<WalletTransaction> walletTransactions = const [],
+    List<NetWorthSnapshot> netWorthSnapshots = const [],
     bool waitForServer = false,
     void Function(int done, int total)? onProgress,
   });

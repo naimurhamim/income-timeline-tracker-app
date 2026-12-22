@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../models/investment.dart';
 import '../models/wallet.dart';
 import '../providers/currency_provider.dart';
+import '../providers/entry_provider.dart';
 import '../providers/investment_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../theme/app_colors.dart';
@@ -18,6 +19,8 @@ import '../widgets/bouncy_tap.dart';
 import '../widgets/calculator_keyboard.dart';
 import '../widgets/finance_charts.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/privacy_eye_icon.dart';
+import '../widgets/wallet_transfer_and_history.dart';
 import 'add_investment_screen.dart';
 import 'add_wallet_screen.dart';
 
@@ -272,6 +275,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     final wide = MediaQuery.sizeOf(context).width >= AppLayout.railBreakpoint;
     final invProvider = context.watch<InvestmentProvider>();
     final walletProvider = context.watch<WalletProvider>();
+    final entryProvider = context.watch<EntryProvider>();
     final currency = context.watch<CurrencyProvider>();
 
     final isCashTab = _activeTab == 1;
@@ -499,6 +503,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                       wide: wide,
                       provider: invProvider,
                       walletProvider: walletProvider,
+                      entryProvider: entryProvider,
                       currency: currency,
                     )
                   else
@@ -526,6 +531,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     required bool wide,
     required InvestmentProvider provider,
     required WalletProvider walletProvider,
+    required EntryProvider entryProvider,
     required CurrencyProvider currency,
   }) {
     final all = provider.allInvestments;
@@ -582,6 +588,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
           (context, index) {
             final inv = filtered[index];
             final validityBadge = _buildValidityBadgeData(inv, g, isDark);
+            final earnedTotal = entryProvider.totalEarnedForInvestment(inv.id);
             return Slidable(
               key: ValueKey('inv_${inv.id}'),
               endActionPane: ActionPane(
@@ -625,9 +632,12 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                 type: inv.type,
                 iconData: InvestmentModel.iconDataFor(inv.icon),
                 rawColor: inv.displayColor,
-                formattedAmount: formatInvestmentAmount(currency, inv.amount),
+                formattedAmount: displayInvestmentAmount(currency, inv.amount),
                 notes: inv.notes,
                 dateLabel: DateFormat('dd MMM yy').format(inv.investedDate),
+                earnedBadgeText: earnedTotal > 0
+                    ? 'Earned ${displayInvestmentAmount(currency, earnedTotal)}'
+                    : null,
                 validityBadge: validityBadge,
                 onTapCard: () => _openAddInvestmentScreen(edit: inv),
                 onTapAmount: () => _quickEditAmount(
@@ -706,19 +716,46 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     }
 
     return [
-      if (provider.selectedTypeFilter != null)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-            child: Text(
-              '${provider.selectedTypeFilter} Accounts',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: g.textSecondary,
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 16, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  provider.selectedTypeFilter != null
+                      ? '${provider.selectedTypeFilter} Accounts'
+                      : 'Cash Accounts',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: g.textSecondary,
+                  ),
+                ),
               ),
-            ),
+              OutlinedButton.icon(
+                key: const Key('cash_transfer_button'),
+                onPressed: () => showWalletTransferDialog(context),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(Icons.currency_exchange_rounded, size: 15),
+                label: Text(
+                  'Transfer',
+                  style: AppTheme.font(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
+      ),
       SliverList(
         delegate: SliverChildBuilderDelegate(
           (context, index) {
@@ -766,20 +803,24 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                 type: wallet.type,
                 iconData: WalletModel.iconDataFor(wallet.icon),
                 rawColor: wallet.displayColor,
-                formattedAmount:
-                    formatInvestmentAmount(currency, wallet.balance),
+                formattedAmount: displayInvestmentAmount(
+                  currency,
+                  wallet.balance,
+                ),
                 notes: wallet.notes,
-                onTapCard: () => _openAddWalletScreen(edit: wallet),
+                onTapCard: () => showWalletHistoryDialog(
+                  context,
+                  walletId: wallet.id,
+                  onEditWallet: () => _openAddWalletScreen(edit: wallet),
+                ),
                 onTapAmount: () => _quickEditAmount(
                   context: context,
                   title: wallet.title,
                   currentAmount: wallet.balance,
                   currency: currency,
-                  onSave: (newBalance) => provider.updateWallet(
-                    wallet.copyWith(
-                      balance: newBalance,
-                      updatedAt: DateTime.now(),
-                    ),
+                  onSave: (newBalance) => provider.adjustWalletBalance(
+                    wallet: wallet,
+                    newBalance: newBalance,
                   ),
                 ),
               )
@@ -886,13 +927,42 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Total Assets',
-                style: AppTheme.font(
-                  color: g.heroSubFg,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Total Assets',
+                    style: AppTheme.font(
+                      color: g.heroSubFg,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: const Key('assets_privacy_toggle_button'),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        currency.toggleHideBalances();
+                      },
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: g.heroPillBg,
+                          shape: BoxShape.circle,
+                        ),
+                        child: PrivacyEyeIcon(
+                          hidden: currency.hideBalances,
+                          color: g.heroFg,
+                          size: 14,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
               Container(
                 padding:
@@ -929,7 +999,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
             alignment: Alignment.centerLeft,
             child: AnimatedCurrencyText(
               value: totalAssets,
-              formatter: (v) => formatInvestmentAmount(currency, v),
+              formatter: (v) => displayInvestmentAmount(currency, v),
               style: AppTheme.font(
                 color: g.heroFg,
                 fontSize: 32,
@@ -1006,7 +1076,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                             child: AnimatedCurrencyText(
                               value: invProvider.totalInvested,
                               formatter: (v) =>
-                                  formatInvestmentAmount(currency, v),
+                                  displayInvestmentAmount(currency, v),
                               style: AppTheme.font(
                                 color: Colors.white,
                                 fontSize: 16,
@@ -1086,7 +1156,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                             child: AnimatedCurrencyText(
                               value: walletProvider.totalCashBalance,
                               formatter: (v) =>
-                                  formatInvestmentAmount(currency, v),
+                                  displayInvestmentAmount(currency, v),
                               style: AppTheme.font(
                                 color: Colors.white,
                                 fontSize: 16,
@@ -1112,7 +1182,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                 border: Border.all(color: g.heroInnerBorder),
               ),
               child: Text(
-                '$activeFilterLabel: ${formatInvestmentAmount(currency, activeFilteredTotal)}',
+                '$activeFilterLabel: ${displayInvestmentAmount(currency, activeFilteredTotal)}',
                 style: AppTheme.font(
                   color: g.heroAccent,
                   fontSize: 11.5,
@@ -1161,7 +1231,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
           const SizedBox(height: AppSpacing.md),
           CategoryDonutChart(
             segments: segments,
-            centerValue: currency.compact(totalAmount),
+            centerValue: currency.displayCompact(totalAmount),
             centerLabel: centerLabel,
             size: 114,
             strokeWidth: 15,
@@ -1221,7 +1291,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
               padding: const EdgeInsets.only(right: 8),
               child: _buildFilterChip(
                 g: g,
-                label: '$typeName · ${currency.compact(typeAmount)} ($pct%)',
+                label: '$typeName · ${currency.displayCompact(typeAmount)} ($pct%)',
                 icon: icon,
                 color: color,
                 isSelected: isSelected,
@@ -1397,6 +1467,7 @@ class _AssetRecordTile extends StatelessWidget {
   final String formattedAmount;
   final String? notes;
   final String? dateLabel;
+  final String? earnedBadgeText;
   final _ValidityBadgeData? validityBadge;
   final VoidCallback onTapCard;
   final VoidCallback onTapAmount;
@@ -1411,6 +1482,7 @@ class _AssetRecordTile extends StatelessWidget {
     required this.onTapAmount,
     this.notes,
     this.dateLabel,
+    this.earnedBadgeText,
     this.validityBadge,
   });
 
@@ -1482,6 +1554,27 @@ class _AssetRecordTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
                     ),
+                    if (earnedBadgeText != null) ...[
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: g.primarySoft,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          earnedBadgeText!,
+                          style: AppTheme.font(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: g.primary,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (validityBadge != null) ...[
                       const SizedBox(height: 4),
                       Container(

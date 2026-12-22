@@ -8,8 +8,10 @@ import 'package:money_tracker/models/cloud_backup_payload.dart';
 import 'package:money_tracker/models/entry.dart';
 import 'package:money_tracker/models/google_account_profile.dart';
 import 'package:money_tracker/models/investment.dart';
+import 'package:money_tracker/models/net_worth_snapshot.dart';
 import 'package:money_tracker/models/security_settings.dart';
 import 'package:money_tracker/models/wallet.dart';
+import 'package:money_tracker/models/wallet_transaction.dart';
 import 'package:money_tracker/providers/account_provider.dart';
 import 'package:money_tracker/providers/category_provider.dart';
 import 'package:money_tracker/providers/currency_provider.dart';
@@ -31,6 +33,8 @@ class _FakeDataRepository implements DataRepository {
   final Map<String, EntryModel> _entries = {};
   final Map<String, InvestmentModel> _investments = {};
   final Map<String, WalletModel> _wallets = {};
+  final Map<String, WalletTransaction> _walletTransactions = {};
+  final Map<String, NetWorthSnapshot> _netWorthSnapshots = {};
 
   @override
   bool get isCloud => false;
@@ -94,11 +98,47 @@ class _FakeDataRepository implements DataRepository {
   }
 
   @override
+  Future<List<WalletTransaction>> getWalletTransactions({
+    bool preferServer = false,
+  }) async =>
+      _walletTransactions.values.toList();
+
+  @override
+  Future<void> saveWalletTransaction(WalletTransaction transaction) async {
+    _walletTransactions[transaction.id] = transaction;
+  }
+
+  @override
+  Future<void> deleteWalletTransaction(String id) async {
+    _walletTransactions.remove(id);
+  }
+
+  @override
+  Future<void> deleteWalletTransactionsBySourceEntry(
+    String sourceEntryId,
+  ) async {
+    _walletTransactions.removeWhere((_, tx) => tx.sourceEntryId == sourceEntryId);
+  }
+
+  @override
+  Future<List<NetWorthSnapshot>> getNetWorthSnapshots({
+    bool preferServer = false,
+  }) async =>
+      _netWorthSnapshots.values.toList();
+
+  @override
+  Future<void> saveNetWorthSnapshot(NetWorthSnapshot snapshot) async {
+    _netWorthSnapshots[snapshot.monthKey] = snapshot;
+  }
+
+  @override
   Future<void> saveAll({
     List<CategoryModel> categories = const [],
     List<EntryModel> entries = const [],
     List<InvestmentModel> investments = const [],
     List<WalletModel> wallets = const [],
+    List<WalletTransaction> walletTransactions = const [],
+    List<NetWorthSnapshot> netWorthSnapshots = const [],
     bool waitForServer = false,
     void Function(int done, int total)? onProgress,
   }) async {
@@ -114,6 +154,12 @@ class _FakeDataRepository implements DataRepository {
     for (final w in wallets) {
       _wallets[w.id] = w;
     }
+    for (final tx in walletTransactions) {
+      _walletTransactions[tx.id] = tx;
+    }
+    for (final s in netWorthSnapshots) {
+      _netWorthSnapshots[s.monthKey] = s;
+    }
   }
 
   @override
@@ -122,6 +168,8 @@ class _FakeDataRepository implements DataRepository {
     _entries.clear();
     _investments.clear();
     _wallets.clear();
+    _walletTransactions.clear();
+    _netWorthSnapshots.clear();
   }
 }
 
@@ -332,7 +380,7 @@ void main() {
       );
 
       final decoded = CloudBackupPayload.fromJsonString(payload.toJsonString());
-      expect(decoded.schemaVersion, 5);
+      expect(decoded.schemaVersion, 6);
       expect(decoded.security, isNotNull);
       expect(decoded.security!.hasConfiguredPin, isTrue);
       expect(decoded.security!.pinHash, hash);
@@ -373,7 +421,7 @@ void main() {
       );
 
       final merged = cloud.mergeWithLocal(local);
-      expect(merged.schemaVersion, 5);
+      expect(merged.schemaVersion, 6);
       expect(merged.security?.pinEnabled, isFalse);
 
       final newerLocal = local.mergeWithLocal(

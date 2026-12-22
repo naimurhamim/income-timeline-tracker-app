@@ -92,7 +92,9 @@ class EntryListTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    currencyFormat.format(entry.amount),
+                    currency.hideBalances
+                        ? currency.displayAmount(entry.amount)
+                        : currencyFormat.format(entry.amount),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                       color: entry.isReceived ? g.success : g.textPrimary,

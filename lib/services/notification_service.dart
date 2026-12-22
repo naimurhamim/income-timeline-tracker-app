@@ -45,6 +45,7 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  bool _pluginReady = false;
   Future<void>? _initFuture;
   bool _permissionRequestInFlight = false;
   int _reminderHour = 9;
@@ -125,66 +126,75 @@ class NotificationService {
       tz.setLocalLocation(_resolveLocalLocation(DateTime.now()));
 
       if (!_supportsPlatform) {
+        _pluginReady = false;
         _initialized = true;
         return;
       }
 
-      const androidSettings =
-          AndroidInitializationSettings('@mipmap/ic_launcher');
-      const iosSettings = DarwinInitializationSettings(
-        requestAlertPermission: false,
-        requestBadgePermission: false,
-        requestSoundPermission: false,
-      );
-
-      const initSettings = InitializationSettings(
-        android: androidSettings,
-        iOS: iosSettings,
-      );
-
-      await _plugin.initialize(
-        initSettings,
-        onDidReceiveNotificationResponse: (details) {
-          _handleNotificationPayload(details.payload);
-        },
-      );
-
       try {
-        final launchDetails = await _plugin.getNotificationAppLaunchDetails();
-        if (launchDetails?.didNotificationLaunchApp == true &&
-            launchDetails?.notificationResponse != null) {
-          _handleNotificationPayload(
-            launchDetails!.notificationResponse!.payload,
-          );
-        }
-      } catch (_) {}
+        const androidSettings =
+            AndroidInitializationSettings('@mipmap/ic_launcher');
+        const iosSettings = DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        );
 
-      if (defaultTargetPlatform == TargetPlatform.android) {
+        const initSettings = InitializationSettings(
+          android: androidSettings,
+          iOS: iosSettings,
+        );
+
+        await _plugin.initialize(
+          initSettings,
+          onDidReceiveNotificationResponse: (details) {
+            _handleNotificationPayload(details.payload);
+          },
+        );
+
         try {
-          final android = _plugin.resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
-          await android?.createNotificationChannel(
-            const AndroidNotificationChannel(
-              _channelId,
-              _channelName,
-              description: _channelDescription,
-              importance: Importance.max,
-              playSound: true,
-              enableVibration: true,
-            ),
-          );
-          await android?.createNotificationChannel(
-            const AndroidNotificationChannel(
-              _updateChannelId,
-              _updateChannelName,
-              description: _updateChannelDescription,
-              importance: Importance.defaultImportance,
-              playSound: false,
-            ),
-          );
-        } catch (e) {
-          debugPrint('Notification channel init warning: $e');
+          final launchDetails =
+              await _plugin.getNotificationAppLaunchDetails();
+          if (launchDetails?.didNotificationLaunchApp == true &&
+              launchDetails?.notificationResponse != null) {
+            _handleNotificationPayload(
+              launchDetails!.notificationResponse!.payload,
+            );
+          }
+        } catch (_) {}
+
+        if (defaultTargetPlatform == TargetPlatform.android) {
+          try {
+            final android = _plugin.resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin>();
+            await android?.createNotificationChannel(
+              const AndroidNotificationChannel(
+                _channelId,
+                _channelName,
+                description: _channelDescription,
+                importance: Importance.max,
+                playSound: true,
+                enableVibration: true,
+              ),
+            );
+            await android?.createNotificationChannel(
+              const AndroidNotificationChannel(
+                _updateChannelId,
+                _updateChannelName,
+                description: _updateChannelDescription,
+                importance: Importance.defaultImportance,
+                playSound: false,
+              ),
+            );
+          } catch (e) {
+            debugPrint('Notification channel init warning: $e');
+          }
         }
+
+        _pluginReady = true;
+      } catch (e) {
+        debugPrint('Notification plugin unavailable: $e');
+        _pluginReady = false;
       }
 
       _initialized = true;
@@ -244,7 +254,7 @@ class NotificationService {
   /// Requests notification permission first, then exact alarm permission sequentially.
   Future<bool> requestPermission() async {
     await init();
-    if (!_supportsPlatform) return true;
+    if (!_supportsPlatform || !_pluginReady) return true;
     if (_permissionRequestInFlight) return isPermissionGranted();
     _permissionRequestInFlight = true;
     try {
@@ -272,7 +282,9 @@ class NotificationService {
   }
 
   Future<void> _ensureExactAlarmPermission() async {
-    if (!_supportsPlatform || _permissionRequestInFlight) return;
+    if (!_supportsPlatform || !_pluginReady || _permissionRequestInFlight) {
+      return;
+    }
     if (defaultTargetPlatform != TargetPlatform.android) return;
     _permissionRequestInFlight = true;
     try {
@@ -291,7 +303,7 @@ class NotificationService {
 
   /// Check if permission is granted
   Future<bool> isPermissionGranted() async {
-    if (!_supportsPlatform) return false;
+    if (!_supportsPlatform || !_pluginReady) return false;
     try {
       final android = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
@@ -505,6 +517,7 @@ class NotificationService {
   }
 
   Future<void> _cancelReminderNotifications() async {
+    if (!_pluginReady) return;
     try {
       final pending = await _plugin.pendingNotificationRequests();
       for (final req in pending) {
@@ -531,7 +544,7 @@ class NotificationService {
 
   Future<void> _rescheduleAllInternal() async {
     await init();
-    if (!_supportsPlatform) return;
+    if (!_supportsPlatform || !_pluginReady) return;
 
     await _cancelReminderNotifications();
 

@@ -10,6 +10,7 @@ import 'providers/account_provider.dart';
 import 'providers/entry_provider.dart';
 import 'providers/category_provider.dart';
 import 'providers/investment_provider.dart';
+import 'providers/net_worth_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/update_provider.dart';
@@ -50,6 +51,7 @@ class MoneyTrackerApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => EntryProvider()),
         ChangeNotifierProvider(create: (_) => InvestmentProvider()),
         ChangeNotifierProvider(create: (_) => WalletProvider()),
+        ChangeNotifierProvider(create: (_) => NetWorthProvider()),
         ChangeNotifierProvider(create: (_) => AuthService()),
         ChangeNotifierProvider(create: (_) => CurrencyProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
@@ -174,6 +176,8 @@ class _AppInitializerState extends State<AppInitializer>
           Provider.of<InvestmentProvider>(context, listen: false);
       final walletProvider =
           Provider.of<WalletProvider>(context, listen: false);
+      final netWorthProvider =
+          Provider.of<NetWorthProvider>(context, listen: false);
       final currencyProvider =
           Provider.of<CurrencyProvider>(context, listen: false);
       final authService = Provider.of<AuthService>(context, listen: false);
@@ -193,6 +197,7 @@ class _AppInitializerState extends State<AppInitializer>
         entries: entryProvider,
         investments: investmentProvider,
         wallets: walletProvider,
+        netWorth: netWorthProvider,
         currency: currencyProvider,
         auth: authService,
         notifications: notifProvider,
@@ -202,6 +207,20 @@ class _AppInitializerState extends State<AppInitializer>
       await entryProvider.loadAll();
       await investmentProvider.loadInvestments();
       await walletProvider.loadWallets();
+      await netWorthProvider.loadSnapshots();
+
+      void syncCurrentMonthSnapshot() {
+        unawaited(
+          netWorthProvider.captureSnapshot(
+            totalInvested: investmentProvider.totalInvested,
+            totalCash: walletProvider.totalCashBalance,
+          ),
+        );
+      }
+
+      investmentProvider.addListener(syncCurrentMonthSnapshot);
+      walletProvider.addListener(syncCurrentMonthSnapshot);
+      syncCurrentMonthSnapshot();
 
       // Silent Google Drive restore/reconcile & update check run in background.
       unawaited(accountProvider.init().catchError((Object e) {

@@ -16,6 +16,8 @@ class EntryModel {
   final bool isReceived;
   final DateTime? receivedDate;
   final String? parentId; // ID of the recurring entry this received copy was created from
+  final String? linkedInvestmentId;
+  final double? taxRatePercent;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -34,6 +36,8 @@ class EntryModel {
     this.isReceived = false,
     this.receivedDate,
     this.parentId,
+    this.linkedInvestmentId,
+    this.taxRatePercent,
     DateTime? createdAt,
     DateTime? updatedAt,
   })  : id = id ?? newId(),
@@ -62,6 +66,8 @@ class EntryModel {
       'is_received': isReceived ? 1 : 0,
       'received_date': receivedDate?.toIso8601String(),
       'parent_id': parentId,
+      'linked_investment_id': linkedInvestmentId,
+      'tax_rate_percent': taxRatePercent,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
     };
@@ -83,6 +89,11 @@ class EntryModel {
       isReceived: _asBool(map['is_received']),
       receivedDate: _asDate(map['received_date']),
       parentId: map['parent_id']?.toString(),
+      linkedInvestmentId:
+          (map['linked_investment_id'] ?? map['linkedInvestmentId'])?.toString(),
+      taxRatePercent:
+          ((map['tax_rate_percent'] ?? map['taxRatePercent']) as num?)
+              ?.toDouble(),
       createdAt: _asDate(map['created_at']) ?? DateTime.now(),
       updatedAt: _asDate(map['updated_at']) ?? DateTime.now(),
     );
@@ -117,6 +128,8 @@ class EntryModel {
     bool? isReceived,
     Object? receivedDate = _unset,
     Object? parentId = _unset,
+    Object? linkedInvestmentId = _unset,
+    Object? taxRatePercent = _unset,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -135,6 +148,12 @@ class EntryModel {
       isReceived: isReceived ?? this.isReceived,
       receivedDate: receivedDate == _unset ? this.receivedDate : receivedDate as DateTime?,
       parentId: parentId == _unset ? this.parentId : parentId as String?,
+      linkedInvestmentId: linkedInvestmentId == _unset
+          ? this.linkedInvestmentId
+          : linkedInvestmentId as String?,
+      taxRatePercent: taxRatePercent == _unset
+          ? this.taxRatePercent
+          : taxRatePercent as double?,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? DateTime.now(),
     );

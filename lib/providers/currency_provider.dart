@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class CurrencyProvider extends ChangeNotifier {
   static const _key = 'currency_code';
+  static const _privacyKey = 'privacy_hide_balances_v1';
 
   static const List<Map<String, String>> currencies = [
     {
@@ -58,6 +59,7 @@ class CurrencyProvider extends ChangeNotifier {
   ];
 
   String _code = 'BDT';
+  bool _hideBalances = false;
   VoidCallback? _onDataChanged;
 
   CurrencyProvider() {
@@ -65,6 +67,7 @@ class CurrencyProvider extends ChangeNotifier {
   }
 
   String get code => _code;
+  bool get hideBalances => _hideBalances;
 
   void setOnDataChanged(VoidCallback? callback) {
     _onDataChanged = callback;
@@ -96,14 +99,50 @@ class CurrencyProvider extends ChangeNotifier {
     return '$symbol${amount.toStringAsFixed(0)}';
   }
 
+  /// Formats [amount] for user-facing readouts, masking digits when
+  /// Privacy Mode is active while keeping calculators/exports exact.
+  String displayAmount(double amount, {int decimalDigits = 0}) {
+    if (_hideBalances) return '$symbol•••••';
+    return format(amount, decimalDigits: decimalDigits);
+  }
+
+  /// Compact display string that hides exact value when Privacy Mode is on.
+  String displayCompact(double amount) {
+    if (_hideBalances) return '$symbol•••';
+    return compact(amount);
+  }
+
+  Future<void> toggleHideBalances() async {
+    await setHideBalances(!_hideBalances);
+  }
+
+  Future<void> setHideBalances(bool value) async {
+    if (_hideBalances == value) return;
+    _hideBalances = value;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_privacyKey, value);
+    } catch (_) {}
+  }
+
   Future<void> init() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString(_key);
+      final savedHidden = prefs.getBool(_privacyKey);
+      var changed = false;
       if (saved != null &&
           currencies.any((c) => c['code'] == saved) &&
           saved != _code) {
         _code = saved;
+        changed = true;
+      }
+      if (savedHidden != null && savedHidden != _hideBalances) {
+        _hideBalances = savedHidden;
+        changed = true;
+      }
+      if (changed) {
         notifyListeners();
       }
     } catch (_) {}

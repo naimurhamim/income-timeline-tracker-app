@@ -457,47 +457,108 @@ class DataBackupTiles extends StatelessWidget {
     final g = context.glass;
     final textTheme = Theme.of(context).textTheme;
 
-    return Row(
+    return Column(
       children: [
-        Icon(Icons.storage_outlined, size: 18, color: g.textSecondary),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            'Local JSON',
-            style: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-          ),
+        Row(
+          children: [
+            Icon(Icons.storage_outlined, size: 18, color: g.textSecondary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Local JSON',
+                style:
+                    textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            OutlinedButton.icon(
+              key: const Key('export_data_tile'),
+              onPressed: account.isBusy ? null : () => _export(context),
+              style: OutlinedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: const Icon(Icons.download_rounded, size: 15),
+              label: Text(
+                'Export',
+                style: AppTheme.font(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(width: 6),
+            OutlinedButton.icon(
+              key: const Key('import_data_tile'),
+              onPressed: account.isBusy ? null : () => _import(context),
+              style: OutlinedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: const Icon(Icons.upload_file_outlined, size: 15),
+              label: Text(
+                'Import',
+                style: AppTheme.font(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
         ),
-        OutlinedButton.icon(
-          key: const Key('export_data_tile'),
-          onPressed: account.isBusy ? null : () => _export(context),
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            minimumSize: const Size(0, 32),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          icon: const Icon(Icons.download_rounded, size: 15),
-          label: Text(
-            'Export',
-            style: AppTheme.font(fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-        ),
-        const SizedBox(width: 6),
-        OutlinedButton.icon(
-          key: const Key('import_data_tile'),
-          onPressed: account.isBusy ? null : () => _import(context),
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            minimumSize: const Size(0, 32),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          icon: const Icon(Icons.upload_file_outlined, size: 15),
-          label: Text(
-            'Import',
-            style: AppTheme.font(fontSize: 12, fontWeight: FontWeight.w600),
-          ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Icon(Icons.description_rounded, size: 18, color: g.textSecondary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'CSV Report',
+                style:
+                    textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            OutlinedButton.icon(
+              key: const Key('export_csv_tile'),
+              onPressed: account.isBusy ? null : () => _exportCsv(context),
+              style: OutlinedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: const Icon(Icons.download_rounded, size: 15),
+              label: Text(
+                'Export CSV',
+                style: AppTheme.font(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
         ),
       ],
     );
+  }
+
+  Future<void> _exportCsv(BuildContext context) async {
+    final rootOverlay = Overlay.maybeOf(context, rootOverlay: true);
+    final currency = context.read<CurrencyProvider>();
+    try {
+      await BackupService.instance.exportToCsv(currencyCode: currency.code);
+      if (context.mounted) {
+        showAppToast(
+          context,
+          'CSV report ready.',
+          type: AppToastType.success,
+          overlay: rootOverlay,
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        showAppToast(
+          context,
+          'CSV export failed: $e',
+          type: AppToastType.error,
+          overlay: rootOverlay,
+        );
+      }
+    }
   }
 
   Future<void> _export(BuildContext context) async {

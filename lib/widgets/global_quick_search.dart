@@ -301,7 +301,7 @@ class _GlobalQuickSearchScreenState extends State<GlobalQuickSearchScreen> {
                                 for (final entry in matchingEntries)
                                   _IncomeResultRow(
                                     entry: entry,
-                                    formattedAmount: formatInvestmentAmount(
+                                    formattedAmount: displayInvestmentAmount(
                                       currency,
                                       entry.amount,
                                     ),
@@ -323,7 +323,7 @@ class _GlobalQuickSearchScreenState extends State<GlobalQuickSearchScreen> {
                                     title: inv.title,
                                     subtitle:
                                         '${inv.type} · ${DateFormat('dd MMM yy').format(inv.investedDate)}',
-                                    amountLabel: formatInvestmentAmount(
+                                    amountLabel: displayInvestmentAmount(
                                       currency,
                                       inv.amount,
                                     ),
@@ -353,7 +353,7 @@ class _GlobalQuickSearchScreenState extends State<GlobalQuickSearchScreen> {
                                   _AssetResultRow(
                                     title: wallet.title,
                                     subtitle: wallet.type,
-                                    amountLabel: formatInvestmentAmount(
+                                    amountLabel: displayInvestmentAmount(
                                       currency,
                                       wallet.balance,
                                     ),

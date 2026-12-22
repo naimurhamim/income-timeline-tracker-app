@@ -1,8 +1,12 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../models/entry.dart';
 import '../models/investment.dart';
+import '../providers/category_provider.dart';
 import '../providers/currency_provider.dart';
+import '../providers/entry_provider.dart';
 import '../providers/investment_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
@@ -17,6 +21,77 @@ import '../widgets/receipt_form_widgets.dart';
 String formatInvestmentAmount(CurrencyProvider currency, double amount) {
   final isWhole = (amount - amount.roundToDouble()).abs() < 0.005;
   return currency.format(amount, decimalDigits: isWhole ? 0 : 2);
+}
+
+/// Privacy-aware wrapper around [formatInvestmentAmount] that masks figures
+/// when Privacy Mode is enabled on [currency].
+String displayInvestmentAmount(CurrencyProvider currency, double amount) {
+  if (currency.hideBalances) return '${currency.symbol}•••••';
+  return formatInvestmentAmount(currency, amount);
+}
+
+/// Calculates net periodic/maturity payout after deducting source tax [taxRatePercent].
+({double gross, double tax, double net, DateTime defaultFirstPayoutDate})
+    computeScheduledNetPayout({
+  required double principal,
+  required double annualRatePercent,
+  required double taxRatePercent,
+  required String frequency,
+  required DateTime investedDate,
+  DateTime? validityDate,
+}) {
+  final safePrincipal = math.max(0.0, principal);
+  final safeRate = math.max(0.0, annualRatePercent);
+  final clampedTax = taxRatePercent.clamp(0.0, 100.0);
+
+  double periodsPerYear;
+  int stepMonths;
+  switch (frequency) {
+    case 'monthly':
+      periodsPerYear = 12.0;
+      stepMonths = 1;
+      break;
+    case 'quarterly':
+      periodsPerYear = 4.0;
+      stepMonths = 3;
+      break;
+    case 'half_yearly':
+      periodsPerYear = 2.0;
+      stepMonths = 6;
+      break;
+    case 'yearly':
+      periodsPerYear = 1.0;
+      stepMonths = 12;
+      break;
+    default: // 'one_time'
+      periodsPerYear = 1.0;
+      stepMonths = 12;
+  }
+
+  final double gross;
+  final DateTime defaultFirstDate;
+  if (frequency == 'one_time') {
+    if (validityDate != null && validityDate.isAfter(investedDate)) {
+      final days = math.max(1, validityDate.difference(investedDate).inDays);
+      gross = safePrincipal * (safeRate / 100.0) * (days / 365.0);
+      defaultFirstDate = validityDate;
+    } else {
+      gross = safePrincipal * (safeRate / 100.0);
+      defaultFirstDate = EntryModel.addMonthsClamped(investedDate, 12);
+    }
+  } else {
+    gross = (safePrincipal * (safeRate / 100.0)) / periodsPerYear;
+    defaultFirstDate = EntryModel.addMonthsClamped(investedDate, stepMonths);
+  }
+
+  final tax = gross * (clampedTax / 100.0);
+  final net = math.max(0.0, gross - tax);
+  return (
+    gross: gross,
+    tax: tax,
+    net: net,
+    defaultFirstPayoutDate: defaultFirstDate,
+  );
 }
 
 /// Shows a verification dialog confirming how much principal capital was added or removed.
@@ -218,6 +293,8 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _notesController = TextEditingController();
+  final _rateController = TextEditingController(text: '9');
+  final _fixedPayoutController = TextEditingController();
 
   late String _selectedType;
   late String _selectedIcon;
@@ -226,6 +303,12 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
   DateTime? _validityDate;
   late double _amount;
   final List<InvestmentTypePreset> _sessionCustomTypes = [];
+
+  bool _scheduleReturn = false;
+  bool _useRateMode = true;
+  double _taxRatePercent = 10.0;
+  String _returnFrequency = 'monthly';
+  DateTime? _firstPayoutDate;
 
   bool get isEditing => widget.editInvestment != null;
 
@@ -257,6 +340,8 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
   void dispose() {
     _titleController.dispose();
     _notesController.dispose();
+    _rateController.dispose();
+    _fixedPayoutController.dispose();
     super.dispose();
   }
 
@@ -342,45 +427,94 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     });
   }
 
+  EntryProvider? _maybeReadEntryProvider(BuildContext context) {
+    try {
+      return context.read<EntryProvider>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  EntryProvider? _maybeWatchEntryProvider(BuildContext context) {
+    try {
+      return context.watch<EntryProvider>();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _confirmDelete() async {
     final existing = widget.editInvestment;
     if (existing == null) return;
     final g = context.glass;
     final currency = context.read<CurrencyProvider>();
     final provider = context.read<InvestmentProvider>();
+    final entryProvider = _maybeReadEntryProvider(context);
     final navigator = Navigator.of(context);
+    final upcomingLinked = entryProvider?.upcomingEntriesForInvestment(
+          existing.id,
+        ) ??
+        const <EntryModel>[];
+    var removeUpcomingLinked = upcomingLinked.isNotEmpty;
 
     final confirmed = await showAppAnimatedDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: g.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          side: BorderSide(color: g.glassBorder),
-        ),
-        title: const Text('Delete Investment?'),
-        content: Text(
-          'Remove "${existing.title}" (${formatInvestmentAmount(currency, existing.amount)}) from your principal investments?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: g.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            side: BorderSide(color: g.glassBorder),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: g.isMinimal ? g.primary : AppColors.error,
-              foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
+          title: const Text('Delete Investment?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Remove "${existing.title}" (${formatInvestmentAmount(currency, existing.amount)}) from your principal investments?',
+              ),
+              if (upcomingLinked.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: removeUpcomingLinked,
+                  onChanged: (v) =>
+                      setDialogState(() => removeUpcomingLinked = v ?? false),
+                  title: Text(
+                    'Also remove ${upcomingLinked.length} upcoming scheduled ${upcomingLinked.length == 1 ? 'payout' : 'payouts'}',
+                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
             ),
-            child: const Text('Delete'),
-          ),
-        ],
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: FilledButton.styleFrom(
+                backgroundColor: g.isMinimal ? g.primary : AppColors.error,
+                foregroundColor: g.isMinimal ? g.onPrimary : Colors.white,
+              ),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
       ),
     );
 
     if (confirmed != true) return;
     await provider.deleteInvestment(existing.id);
+    if (removeUpcomingLinked && entryProvider != null) {
+      await entryProvider.deleteUpcomingEntriesForInvestment(existing.id);
+    }
     if (!mounted) return;
     showAppToast(context, 'Deleted "${existing.title}"');
     navigator.pop();
@@ -455,10 +589,59 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
     );
     await provider.addInvestment(investment);
     if (!mounted) return;
+
+    var createdLinkedIncome = false;
+    double? scheduledNetAmount;
+    if (_scheduleReturn) {
+      final rateVal = double.tryParse(_rateController.text.trim()) ?? 0;
+      final fixedVal = double.tryParse(_fixedPayoutController.text.trim()) ?? 0;
+      final calc = computeScheduledNetPayout(
+        principal: _amount,
+        annualRatePercent: rateVal,
+        taxRatePercent: _taxRatePercent,
+        frequency: _returnFrequency,
+        investedDate: _selectedDate,
+        validityDate: _validityDate,
+      );
+      final netPayout = _useRateMode ? calc.net : fixedVal;
+      if (netPayout > 0) {
+        final entryProvider = context.read<EntryProvider>();
+        final cats = context.read<CategoryProvider>().categories;
+        String? matchedCategoryId;
+        for (final c in cats) {
+          if (c.name.trim().toLowerCase() ==
+              _selectedType.trim().toLowerCase()) {
+            matchedCategoryId = c.id;
+            break;
+          }
+        }
+        final isRec = _returnFrequency != 'one_time';
+        final payoutDate = _firstPayoutDate ?? calc.defaultFirstPayoutDate;
+        final scheduledEntry = EntryModel(
+          title: '$title Return',
+          amount: double.parse(netPayout.toStringAsFixed(2)),
+          expectedDate: payoutDate,
+          type: _selectedType,
+          categoryId: matchedCategoryId,
+          isRecurring: isRec,
+          recurringType: isRec ? _returnFrequency : null,
+          recurringEndDate: isRec ? _validityDate : null,
+          linkedInvestmentId: investment.id,
+          taxRatePercent: _useRateMode ? _taxRatePercent : null,
+        );
+        await entryProvider.addEntry(scheduledEntry);
+        createdLinkedIncome = true;
+        scheduledNetAmount = scheduledEntry.amount;
+      }
+    }
+
+    if (!mounted) return;
     final totalAfter = provider.totalInvested;
     showAppToast(
       context,
-      'Added ${formatInvestmentAmount(currency, _amount)} to $title · Total Invested: ${formatInvestmentAmount(currency, totalAfter)}',
+      createdLinkedIncome && scheduledNetAmount != null
+          ? 'Added $title & scheduled net ${formatInvestmentAmount(currency, scheduledNetAmount)} return!'
+          : 'Added ${formatInvestmentAmount(currency, _amount)} to $title · Total Invested: ${formatInvestmentAmount(currency, totalAfter)}',
       type: AppToastType.success,
     );
     navigator.pop();
@@ -539,6 +722,18 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                                 onClear: () =>
                                     setState(() => _validityDate = null),
                               ),
+                              if (!isEditing)
+                                _buildScheduleReturnSection(
+                                  theme,
+                                  g,
+                                  currency,
+                                )
+                              else
+                                _buildExistingReturnSummary(
+                                  theme,
+                                  g,
+                                  currency,
+                                ),
                               const SizedBox(height: AppSpacing.md),
                               _buildNotesSection(theme, g),
                             ],
@@ -751,6 +946,306 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
               ],
             ],
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildExistingReturnSummary(
+    ThemeData theme,
+    GlassTokens g,
+    CurrencyProvider currency,
+  ) {
+    final existing = widget.editInvestment;
+    if (existing == null) return const SizedBox.shrink();
+    final entryProvider = _maybeWatchEntryProvider(context);
+    if (entryProvider == null) return const SizedBox.shrink();
+    final linked = entryProvider.entriesForInvestment(existing.id);
+    if (linked.isEmpty) return const SizedBox.shrink();
+    final earned = entryProvider.totalEarnedForInvestment(existing.id);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: g.surfaceSubtle,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: g.border),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.trending_up_rounded, size: 17, color: g.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${linked.length} linked income ${linked.length == 1 ? 'schedule' : 'entries'}',
+                style: AppTheme.font(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: g.textPrimary,
+                ),
+              ),
+            ),
+            Text(
+              'Earned ${formatInvestmentAmount(currency, earned)}',
+              style: AppTheme.font(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: g.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScheduleReturnSection(
+    ThemeData theme,
+    GlassTokens g,
+    CurrencyProvider currency,
+  ) {
+    final rateVal = double.tryParse(_rateController.text.trim()) ?? 0;
+    final calc = computeScheduledNetPayout(
+      principal: _amount,
+      annualRatePercent: rateVal,
+      taxRatePercent: _taxRatePercent,
+      frequency: _returnFrequency,
+      investedDate: _selectedDate,
+      validityDate: _validityDate,
+    );
+    final firstDate = _firstPayoutDate ?? calc.defaultFirstPayoutDate;
+    const freqLabels = [
+      ('monthly', 'Monthly'),
+      ('quarterly', 'Quarterly'),
+      ('half_yearly', 'Half-Yearly'),
+      ('yearly', 'Yearly'),
+      ('one_time', 'One-time'),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ReceiptKeyValueRow(
+          rowKey: const Key('investment_schedule_return_row'),
+          label: 'Schedule Return to Income',
+          onTap: () => setState(() => _scheduleReturn = !_scheduleReturn),
+          showBottomBorder: !_scheduleReturn,
+          value: Switch(
+            key: const Key('investment_schedule_return_toggle'),
+            value: _scheduleReturn,
+            onChanged: (v) => setState(() => _scheduleReturn = v),
+            activeThumbColor: g.primary,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !_scheduleReturn
+              ? const SizedBox.shrink()
+              : Container(
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: g.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: g.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          ChoiceChip(
+                            label: const Text('% Rate & Tax'),
+                            selected: _useRateMode,
+                            selectedColor: g.primary,
+                            labelStyle: AppTheme.font(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color:
+                                  _useRateMode ? g.onPrimary : g.textPrimary,
+                            ),
+                            showCheckmark: false,
+                            onSelected: (_) =>
+                                setState(() => _useRateMode = true),
+                          ),
+                          const SizedBox(width: 8),
+                          ChoiceChip(
+                            label: const Text('Fixed Net'),
+                            selected: !_useRateMode,
+                            selectedColor: g.primary,
+                            labelStyle: AppTheme.font(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color:
+                                  !_useRateMode ? g.onPrimary : g.textPrimary,
+                            ),
+                            showCheckmark: false,
+                            onSelected: (_) =>
+                                setState(() => _useRateMode = false),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (_useRateMode) ...[
+                        TextFormField(
+                          key: const Key('investment_rate_input'),
+                          controller: _rateController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Annual Return Rate (%)',
+                            hintText: 'e.g. 9.6',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'SOURCE TAX (AIT %)',
+                          style: AppTheme.font(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.9,
+                            color: g.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final taxOpt in [0.0, 10.0, 15.0, 20.0])
+                              ChoiceChip(
+                                key: Key('tax_chip_${taxOpt.toInt()}'),
+                                label: Text('${taxOpt.toInt()}%'),
+                                selected:
+                                    (_taxRatePercent - taxOpt).abs() < 0.01,
+                                selectedColor: g.primary,
+                                labelStyle: AppTheme.font(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color:
+                                      (_taxRatePercent - taxOpt).abs() < 0.01
+                                          ? g.onPrimary
+                                          : g.textPrimary,
+                                ),
+                                showCheckmark: false,
+                                onSelected: (_) => setState(
+                                  () => _taxRatePercent = taxOpt,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ] else
+                        TextFormField(
+                          key: const Key('investment_fixed_payout_input'),
+                          controller: _fixedPayoutController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            labelText: 'Net Payout per Cycle (${currency.symbol})',
+                            hintText: 'Amount received after tax',
+                          ),
+                        ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'PAYOUT FREQUENCY',
+                        style: AppTheme.font(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.9,
+                          color: g.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < freqLabels.length; i++) ...[
+                              if (i > 0) const SizedBox(width: 6),
+                              ChoiceChip(
+                                label: Text(freqLabels[i].$2),
+                                selected:
+                                    _returnFrequency == freqLabels[i].$1,
+                                selectedColor: g.primary,
+                                labelStyle: AppTheme.font(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: _returnFrequency == freqLabels[i].$1
+                                      ? g.onPrimary
+                                      : g.textPrimary,
+                                ),
+                                showCheckmark: false,
+                                onSelected: (_) => setState(() {
+                                  _returnFrequency = freqLabels[i].$1;
+                                  _firstPayoutDate = null;
+                                }),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      InkWell(
+                        onTap: () async {
+                          final picked = await showAppDatePicker(
+                            context: context,
+                            initialDate: firstDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2100),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() => _firstPayoutDate = picked);
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              Text(
+                                'First Payout Date',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: g.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                DateFormat('dd MMM yyyy').format(firstDate),
+                                style: AppTheme.font(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: g.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_useRateMode && _amount > 0 && calc.net > 0) ...[
+                        const Divider(height: 12),
+                        Text(
+                          _taxRatePercent > 0
+                              ? 'Gross ${formatInvestmentAmount(currency, calc.gross)} - ${_taxRatePercent.toInt()}% tax = Net ${formatInvestmentAmount(currency, calc.net)}'
+                              : 'Estimated Net Payout: ${formatInvestmentAmount(currency, calc.net)}',
+                          style: AppTheme.font(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: g.primary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
         ),
       ],
     );

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../models/entry.dart';
+import '../models/investment.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
+import '../providers/investment_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
@@ -59,6 +61,18 @@ class _EntryDetailDialog extends StatelessWidget {
           ),
         ],
       );
+    }
+
+    InvestmentModel? linkedInvestment;
+    if (entry.linkedInvestmentId != null) {
+      try {
+        for (final inv in context.watch<InvestmentProvider>().allInvestments) {
+          if (inv.id == entry.linkedInvestmentId) {
+            linkedInvestment = inv;
+            break;
+          }
+        }
+      } catch (_) {}
     }
 
     final String statusText;
@@ -152,7 +166,9 @@ class _EntryDetailDialog extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        currencyFormat.format(entry.amount),
+                        currency.hideBalances
+                            ? currency.displayAmount(entry.amount)
+                            : currencyFormat.format(entry.amount),
                         style: theme.textTheme.displayMedium?.copyWith(
                           color: g.heroFg,
                           fontWeight: FontWeight.w900,
@@ -202,6 +218,19 @@ class _EntryDetailDialog extends StatelessWidget {
                         value: _recurringText(entry),
                       ),
                     ],
+                    if (linkedInvestment != null) ...[
+                      const Divider(height: 16),
+                      _compactRow(
+                        theme,
+                        g,
+                        icon: Icons.account_balance_wallet_rounded,
+                        label: 'Linked Asset',
+                        value: entry.taxRatePercent != null &&
+                                entry.taxRatePercent! > 0
+                            ? '${linkedInvestment.title} (${entry.taxRatePercent!.toStringAsFixed(0)}% tax applied)'
+                            : linkedInvestment.title,
+                      ),
+                    ],
                     if (entry.notes != null &&
                         entry.notes!.trim().isNotEmpty) ...[
                       const Divider(height: 16),
@@ -228,9 +257,15 @@ class _EntryDetailDialog extends StatelessWidget {
                       height: 44,
                       child: entry.isReceived
                           ? OutlinedButton.icon(
-                              onPressed: () {
-                                entryProvider.markUnreceived(entry.id);
-                                Navigator.pop(context);
+                              onPressed: () async {
+                                final undone = await showUndoReceivedDialog(
+                                  context,
+                                  entryProvider: entryProvider,
+                                  entry: entry,
+                                );
+                                if (undone && context.mounted) {
+                                  Navigator.pop(context);
+                                }
                               },
                               icon: const Icon(Icons.undo_rounded, size: 18),
                               label: const Text('Mark Unreceived'),
@@ -536,7 +571,9 @@ class EntryDetailScreen extends StatelessWidget {
                         child: Column(
                           children: [
                             Text(
-                              currencyFormat.format(entry.amount),
+                              currency.hideBalances
+                                  ? currency.displayAmount(entry.amount)
+                                  : currencyFormat.format(entry.amount),
                               style: AppTheme.font(
                                 color: !g.isForestGlass
                                     ? g.heroFg
@@ -570,7 +607,24 @@ class EntryDetailScreen extends StatelessWidget {
                           _buildStatusCard(theme, g, entry),
                           const SizedBox(height: AppSpacing.md),
                           _buildDetailsCard(
-                              theme, g, currencyFormat, entry),
+                            theme,
+                            g,
+                            currencyFormat,
+                            entry,
+                            linkedInvestment: () {
+                              if (entry.linkedInvestmentId == null) return null;
+                              try {
+                                for (final inv in context
+                                    .watch<InvestmentProvider>()
+                                    .allInvestments) {
+                                  if (inv.id == entry.linkedInvestmentId) {
+                                    return inv;
+                                  }
+                                }
+                              } catch (_) {}
+                              return null;
+                            }(),
+                          ),
                           if (entry.notes != null &&
                               entry.notes!.isNotEmpty) ...[
                             const SizedBox(height: AppSpacing.md),
@@ -646,8 +700,9 @@ class EntryDetailScreen extends StatelessWidget {
     ThemeData theme,
     GlassTokens g,
     NumberFormat currencyFormat,
-    EntryModel entry,
-  ) {
+    EntryModel entry, {
+    InvestmentModel? linkedInvestment,
+  }) {
     return GlassContainer(
       borderRadius: AppRadius.lg,
       blur: 0,
@@ -673,6 +728,26 @@ class EntryDetailScreen extends StatelessWidget {
               'Recurring',
               _getRecurringLabel(entry),
               Icons.repeat_rounded,
+            ),
+          ],
+          if (linkedInvestment != null) ...[
+            const Divider(height: 24),
+            _buildDetailRow(
+              theme,
+              g,
+              'Linked Asset',
+              linkedInvestment.title,
+              Icons.account_balance_wallet_rounded,
+            ),
+          ],
+          if (entry.taxRatePercent != null && entry.taxRatePercent! > 0) ...[
+            const Divider(height: 24),
+            _buildDetailRow(
+              theme,
+              g,
+              'Source Tax Applied',
+              '${entry.taxRatePercent!.toStringAsFixed(0)}%',
+              Icons.receipt_long_rounded,
             ),
           ],
           const Divider(height: 24),
@@ -751,9 +826,15 @@ class EntryDetailScreen extends StatelessWidget {
         width: double.infinity,
         height: 54,
         child: OutlinedButton.icon(
-          onPressed: () {
-            provider.markUnreceived(entry.id);
-            Navigator.pop(context);
+          onPressed: () async {
+            final undone = await showUndoReceivedDialog(
+              context,
+              entryProvider: provider,
+              entry: entry,
+            );
+            if (undone && context.mounted) {
+              Navigator.pop(context);
+            }
           },
           icon: const Icon(Icons.undo_rounded),
           label: const Text('Mark as Unreceived'),

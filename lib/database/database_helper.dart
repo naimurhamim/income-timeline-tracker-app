@@ -8,7 +8,9 @@ import '../data/data_repository.dart';
 import '../models/entry.dart';
 import '../models/category.dart';
 import '../models/investment.dart';
+import '../models/net_worth_snapshot.dart';
 import '../models/wallet.dart';
+import '../models/wallet_transaction.dart';
 
 /// Local SQLite storage, used in guest mode (not signed in).
 class DatabaseHelper implements DataRepository {
@@ -21,13 +23,15 @@ class DatabaseHelper implements DataRepository {
 
   static const String _dbName = 'money_tracker.db';
   static const String _backupBeforeV4 = 'money_tracker_backup_v3.db';
-  static const int _dbVersion = 6;
+  static const int _dbVersion = 7;
 
   // Table names
   static const String tableEntries = 'entries';
   static const String tableCategories = 'categories';
   static const String tableInvestments = 'investments';
   static const String tableWallets = 'wallets';
+  static const String tableWalletTransactions = 'wallet_transactions';
+  static const String tableNetWorthSnapshots = 'net_worth_snapshots';
 
   @override
   bool get isCloud => false;
@@ -110,6 +114,8 @@ class DatabaseHelper implements DataRepository {
         is_received INTEGER NOT NULL DEFAULT 0,
         received_date TEXT,
         parent_id TEXT,
+        linked_investment_id TEXT,
+        tax_rate_percent REAL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )
@@ -150,6 +156,32 @@ class DatabaseHelper implements DataRepository {
     ''');
   }
 
+  Future<void> _createWalletTransactionsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableWalletTransactions (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        from_wallet_id TEXT,
+        to_wallet_id TEXT,
+        amount REAL NOT NULL,
+        source_entry_id TEXT,
+        note TEXT,
+        timestamp TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createNetWorthSnapshotsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableNetWorthSnapshots (
+        month_key TEXT PRIMARY KEY,
+        total_invested REAL NOT NULL,
+        total_cash REAL NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
   Future<void> _insertDefaultCategories(DatabaseExecutor db) async {
     for (final category in CategoryModel.defaultCategories) {
       await db.insert(
@@ -164,6 +196,8 @@ class DatabaseHelper implements DataRepository {
     await _createTables(db);
     await _createInvestmentsTable(db);
     await _createWalletsTable(db);
+    await _createWalletTransactionsTable(db);
+    await _createNetWorthSnapshotsTable(db);
     await _insertDefaultCategories(db);
   }
 
@@ -189,6 +223,21 @@ class DatabaseHelper implements DataRepository {
         );
       }
       await _createWalletsTable(db);
+    }
+    if (oldVersion < 7) {
+      final entryColumns = await db.rawQuery('PRAGMA table_info($tableEntries)');
+      if (!entryColumns.any((c) => c['name'] == 'linked_investment_id')) {
+        await db.execute(
+          'ALTER TABLE $tableEntries ADD COLUMN linked_investment_id TEXT',
+        );
+      }
+      if (!entryColumns.any((c) => c['name'] == 'tax_rate_percent')) {
+        await db.execute(
+          'ALTER TABLE $tableEntries ADD COLUMN tax_rate_percent REAL',
+        );
+      }
+      await _createWalletTransactionsTable(db);
+      await _createNetWorthSnapshotsTable(db);
     }
   }
 
@@ -362,6 +411,76 @@ class DatabaseHelper implements DataRepository {
   }
 
   // ═══════════════════════════════════
+  // WALLET TRANSACTION & NET WORTH Operations
+  // ═══════════════════════════════════
+
+  @override
+  Future<List<WalletTransaction>> getWalletTransactions({
+    bool preferServer = false,
+  }) async {
+    final db = await database;
+    final maps = await db.query(
+      tableWalletTransactions,
+      orderBy: 'timestamp DESC',
+    );
+    return maps.map((map) => WalletTransaction.fromMap(map)).toList();
+  }
+
+  @override
+  Future<void> saveWalletTransaction(WalletTransaction transaction) async {
+    final db = await database;
+    await db.insert(
+      tableWalletTransactions,
+      transaction.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> deleteWalletTransaction(String id) async {
+    final db = await database;
+    await db.delete(
+      tableWalletTransactions,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  @override
+  Future<void> deleteWalletTransactionsBySourceEntry(
+    String sourceEntryId,
+  ) async {
+    final db = await database;
+    await db.delete(
+      tableWalletTransactions,
+      where: 'source_entry_id = ?',
+      whereArgs: [sourceEntryId],
+    );
+  }
+
+  @override
+  Future<List<NetWorthSnapshot>> getNetWorthSnapshots({
+    bool preferServer = false,
+  }) async {
+    final db = await database;
+    final maps = await db.query(
+      tableNetWorthSnapshots,
+      orderBy: 'month_key ASC',
+    );
+    return maps.map((map) => NetWorthSnapshot.fromMap(map)).toList();
+  }
+
+  @override
+  Future<void> saveNetWorthSnapshot(NetWorthSnapshot snapshot) async {
+    final db = await database;
+    await db.insert(
+      tableNetWorthSnapshots,
+      snapshot.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  // ═══════════════════════════════════
   // Bulk Operations
   // ═══════════════════════════════════
 
@@ -371,12 +490,18 @@ class DatabaseHelper implements DataRepository {
     List<EntryModel> entries = const [],
     List<InvestmentModel> investments = const [],
     List<WalletModel> wallets = const [],
+    List<WalletTransaction> walletTransactions = const [],
+    List<NetWorthSnapshot> netWorthSnapshots = const [],
     bool waitForServer = false,
     void Function(int done, int total)? onProgress,
   }) async {
     final db = await database;
-    final total =
-        categories.length + entries.length + investments.length + wallets.length;
+    final total = categories.length +
+        entries.length +
+        investments.length +
+        wallets.length +
+        walletTransactions.length +
+        netWorthSnapshots.length;
     await db.transaction((txn) async {
       final batch = txn.batch();
       for (final c in categories) {
@@ -395,6 +520,14 @@ class DatabaseHelper implements DataRepository {
         batch.insert(tableWallets, wallet.toMap(),
             conflictAlgorithm: ConflictAlgorithm.replace);
       }
+      for (final tx in walletTransactions) {
+        batch.insert(tableWalletTransactions, tx.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final snap in netWorthSnapshots) {
+        batch.insert(tableNetWorthSnapshots, snap.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
       await batch.commit(noResult: true);
     });
     onProgress?.call(total, total);
@@ -407,6 +540,8 @@ class DatabaseHelper implements DataRepository {
       await txn.delete(tableEntries);
       await txn.delete(tableInvestments);
       await txn.delete(tableWallets);
+      await txn.delete(tableWalletTransactions);
+      await txn.delete(tableNetWorthSnapshots);
       await txn.delete(tableCategories);
       await _insertDefaultCategories(txn);
     });

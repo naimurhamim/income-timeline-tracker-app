@@ -4,15 +4,18 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../models/entry.dart';
+import '../models/investment.dart';
 import '../providers/category_provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
+import '../providers/investment_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
 import '../widgets/entry_list_tile.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/income_mini_calendar.dart';
 import '../widgets/mark_received_dialog.dart';
 import 'add_entry_screen.dart';
 import 'entry_detail_screen.dart';
@@ -30,6 +33,17 @@ class EntriesScreenState extends State<EntriesScreen>
   late TabController _tabController;
   final _searchController = TextEditingController();
   bool _isSearching = false;
+  bool _showCalendar = false;
+  DateTime _focusedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime? _selectedCalendarDate;
+
+  List<InvestmentModel> _maybeWatchInvestments(BuildContext context) {
+    try {
+      return context.watch<InvestmentProvider>().allInvestments;
+    } catch (_) {
+      return const <InvestmentModel>[];
+    }
+  }
 
   @override
   void initState() {
@@ -61,7 +75,40 @@ class EntriesScreenState extends State<EntriesScreen>
     final entryProvider = context.watch<EntryProvider>();
     final categoryProvider = context.watch<CategoryProvider>();
     final currency = context.watch<CurrencyProvider>();
+    final investments = _maybeWatchInvestments(context);
     final wide = MediaQuery.sizeOf(context).width >= AppLayout.railBreakpoint;
+
+    final payoutDays = entryProvider.payoutDaysInMonth(
+      _focusedMonth.year,
+      _focusedMonth.month,
+    );
+    final maturityDays = <int>{
+      for (final inv in investments)
+        if (inv.validityDate != null &&
+            inv.validityDate!.year == _focusedMonth.year &&
+            inv.validityDate!.month == _focusedMonth.month)
+          inv.validityDate!.day,
+    };
+    final List<EntryModel> upcomingSource;
+    final List<EntryModel> receivedSource;
+    final List<InvestmentModel> maturingOnSelectedDay;
+    if (_selectedCalendarDate != null) {
+      final d = _selectedCalendarDate!;
+      final onDay = entryProvider.entriesOnDate(d);
+      upcomingSource = onDay.where((e) => !e.isReceived).toList();
+      receivedSource = onDay.where((e) => e.isReceived).toList();
+      maturingOnSelectedDay = investments
+          .where((inv) =>
+              inv.validityDate != null &&
+              inv.validityDate!.year == d.year &&
+              inv.validityDate!.month == d.month &&
+              inv.validityDate!.day == d.day)
+          .toList();
+    } else {
+      upcomingSource = entryProvider.upcomingEntries;
+      receivedSource = entryProvider.receivedEntries;
+      maturingOnSelectedDay = const <InvestmentModel>[];
+    }
 
     final yearlyEst = entryProvider.getEstimatedYearlyTotal(DateTime.now().year);
 
@@ -115,6 +162,21 @@ class EntriesScreenState extends State<EntriesScreen>
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      GlassCircleButton(
+                        key: const Key('entries_calendar_toggle'),
+                        icon: Icons.calendar_today_rounded,
+                        iconColor: _showCalendar ? g.primary : g.textPrimary,
+                        tooltip:
+                            _showCalendar ? 'Hide calendar' : 'Show calendar',
+                        size: 42,
+                        onTap: () => setState(() {
+                          _showCalendar = !_showCalendar;
+                          if (!_showCalendar) {
+                            _selectedCalendarDate = null;
+                          }
+                        }),
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       GlassCircleButton(
@@ -190,13 +252,79 @@ class EntriesScreenState extends State<EntriesScreen>
                 ),
                 const SizedBox(height: AppSpacing.sm),
 
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: !_showCalendar
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            0,
+                            AppSpacing.lg,
+                            AppSpacing.sm,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              IncomeMiniCalendar(
+                                focusedMonth: _focusedMonth,
+                                payoutDays: payoutDays,
+                                maturityDays: maturityDays,
+                                selectedDate: _selectedCalendarDate,
+                                onMonthChanged: (m) =>
+                                    setState(() => _focusedMonth = m),
+                                onSelectDate: (d) =>
+                                    setState(() => _selectedCalendarDate = d),
+                              ),
+                              if (maturingOnSelectedDay.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    for (final inv in maturingOnSelectedDay)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: g.warning.withValues(alpha: 0.14),
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadius.pill,
+                                          ),
+                                          border: Border.all(
+                                            color: g.warning
+                                                .withValues(alpha: 0.4),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'Maturity: ${inv.title}',
+                                          style: AppTheme.font(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: g.warning,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                ),
+
                 // ─── Tab View ───
                 Expanded(
                   child: TabBarView(
                     controller: _tabController,
                     children: [
                       _buildEntryList(
-                        entryProvider.upcomingEntries,
+                        upcomingSource,
                         entryProvider,
                         currency,
                         theme,
@@ -204,7 +332,7 @@ class EntriesScreenState extends State<EntriesScreen>
                         yearlyEst: yearlyEst,
                       ),
                       _buildEntryList(
-                        entryProvider.receivedEntries,
+                        receivedSource,
                         entryProvider,
                         currency,
                         theme,
@@ -313,14 +441,14 @@ class EntriesScreenState extends State<EntriesScreen>
                         Expanded(
                           child: _StatBox(
                             label: 'Est. Yearly',
-                            value: currency.compact(yearlyEst),
+                            value: currency.displayCompact(yearlyEst),
                           ),
                         ),
                         Container(width: 1, height: 24, color: g.border),
                         Expanded(
                           child: _StatBox(
                             label: 'Next 3 Months',
-                            value: currency.compact(
+                            value: currency.displayCompact(
                                 provider.estimatedNext3MonthsTotal),
                           ),
                         ),
@@ -328,7 +456,7 @@ class EntriesScreenState extends State<EntriesScreen>
                         Expanded(
                           child: _StatBox(
                             label: 'Monthly Avg',
-                            value: currency.compact(yearlyEst / 12),
+                            value: currency.displayCompact(yearlyEst / 12),
                           ),
                         ),
                       ],
@@ -390,7 +518,9 @@ class EntriesScreenState extends State<EntriesScreen>
                         ),
                       ),
                       child: Text(
-                        'Total ${currencyFormat.format(totalAmount)}',
+                        currency.hideBalances
+                            ? 'Total ${currency.symbol}•••••'
+                            : 'Total ${currencyFormat.format(totalAmount)}',
                         style: AppTheme.font(
                           color: g.primary,
                           fontWeight: FontWeight.w800,
@@ -414,7 +544,11 @@ class EntriesScreenState extends State<EntriesScreen>
               SlidableAction(
                 onPressed: (_) {
                   if (entry.isReceived) {
-                    provider.markUnreceived(entry.id);
+                    showUndoReceivedDialog(
+                      context,
+                      entryProvider: provider,
+                      entry: entry,
+                    );
                   } else {
                     showMarkReceivedDialog(
                       context,

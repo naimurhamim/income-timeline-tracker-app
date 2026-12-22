@@ -4,8 +4,10 @@ import '../data/data_repository.dart';
 import 'category.dart';
 import 'entry.dart';
 import 'investment.dart';
+import 'net_worth_snapshot.dart';
 import 'security_settings.dart';
 import 'wallet.dart';
+import 'wallet_transaction.dart';
 
 /// Complete, self-contained H-AssetFlow backup snapshot for Google Drive
 /// (`appDataFolder`) and offline JSON Export/Import.
@@ -14,13 +16,15 @@ class CloudBackupPayload {
   static const String backupAppId = 'money_tracker';
 
   const CloudBackupPayload({
-    this.schemaVersion = 5,
+    this.schemaVersion = 6,
     required this.updatedAt,
     this.currencyCode = 'BDT',
     required this.categories,
     required this.entries,
     required this.investments,
     this.wallets = const [],
+    this.walletTransactions = const [],
+    this.netWorthSnapshots = const [],
     this.security,
   });
 
@@ -31,12 +35,15 @@ class CloudBackupPayload {
   final List<EntryModel> entries;
   final List<InvestmentModel> investments;
   final List<WalletModel> wallets;
+  final List<WalletTransaction> walletTransactions;
+  final List<NetWorthSnapshot> netWorthSnapshots;
   final SecuritySettings? security;
 
   bool get isMeaningfullyEmpty =>
       entries.isEmpty &&
       investments.isEmpty &&
       wallets.isEmpty &&
+      walletTransactions.isEmpty &&
       categories.where((c) => !c.isDefault).isEmpty;
 
   Map<String, dynamic> toBackupJson({bool includeSecurity = true}) {
@@ -52,6 +59,8 @@ class CloudBackupPayload {
       'entries': entries.map((e) => e.toMap()).toList(),
       'investments': investments.map((i) => i.toMap()).toList(),
       'wallets': wallets.map((w) => w.toMap()).toList(),
+      'walletTransactions': walletTransactions.map((t) => t.toMap()).toList(),
+      'netWorthSnapshots': netWorthSnapshots.map((s) => s.toMap()).toList(),
       if (includeSecurity && security != null) 'security': security!.toMap(),
     };
   }
@@ -135,6 +144,34 @@ class CloudBackupPayload {
       }
     }
 
+    final rawTxs = map['walletTransactions'] as List<dynamic>? ?? const [];
+    final walletTransactions = <WalletTransaction>[];
+    for (final raw in rawTxs) {
+      if (raw is Map) {
+        try {
+          walletTransactions.add(
+            WalletTransaction.fromMap(Map<String, dynamic>.from(raw)),
+          );
+        } catch (e) {
+          debugPrint('Skipping invalid wallet transaction during parse: $e');
+        }
+      }
+    }
+
+    final rawSnapshots = map['netWorthSnapshots'] as List<dynamic>? ?? const [];
+    final netWorthSnapshots = <NetWorthSnapshot>[];
+    for (final raw in rawSnapshots) {
+      if (raw is Map) {
+        try {
+          netWorthSnapshots.add(
+            NetWorthSnapshot.fromMap(Map<String, dynamic>.from(raw)),
+          );
+        } catch (e) {
+          debugPrint('Skipping invalid net worth snapshot during parse: $e');
+        }
+      }
+    }
+
     final rawVersion = map['schemaVersion'] ?? map['version'];
     final schemaVersion = rawVersion is num ? rawVersion.toInt() : 2;
     final parsedUpdated =
@@ -162,6 +199,8 @@ class CloudBackupPayload {
       entries: entries,
       investments: investments,
       wallets: wallets,
+      walletTransactions: walletTransactions,
+      netWorthSnapshots: netWorthSnapshots,
       security: parsedSecurity,
     );
   }
@@ -263,14 +302,37 @@ class CloudBackupPayload {
       local: local.security,
     );
 
+    final txById = <String, WalletTransaction>{
+      for (final t in local.walletTransactions) t.id: t,
+    };
+    for (final t in walletTransactions) {
+      txById.putIfAbsent(t.id, () => t);
+    }
+    final mergedTransactions = txById.values.toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+    final snapByMonth = <String, NetWorthSnapshot>{
+      for (final s in local.netWorthSnapshots) s.monthKey: s,
+    };
+    for (final s in netWorthSnapshots) {
+      final existing = snapByMonth[s.monthKey];
+      if (existing == null || s.updatedAt.isAfter(existing.updatedAt)) {
+        snapByMonth[s.monthKey] = s;
+      }
+    }
+    final mergedSnapshots = snapByMonth.values.toList()
+      ..sort((a, b) => a.monthKey.compareTo(b.monthKey));
+
     return CloudBackupPayload(
-      schemaVersion: 5,
+      schemaVersion: 6,
       updatedAt: DateTime.now(),
       currencyCode: resolvedCurrency,
       categories: mergedCategories,
       entries: mergedEntries,
       investments: mergedInvestments,
       wallets: mergedWallets,
+      walletTransactions: mergedTransactions,
+      netWorthSnapshots: mergedSnapshots,
       security: resolvedSecurity,
     );
   }
@@ -289,6 +351,13 @@ class CloudBackupPayload {
     final sortedWallets = wallets.map((w) => w.toMap()).toList()
       ..sort((a, b) =>
           (a['id']?.toString() ?? '').compareTo(b['id']?.toString() ?? ''));
+    final sortedTransactions =
+        walletTransactions.map((t) => t.toMap()).toList()
+          ..sort((a, b) => (a['id']?.toString() ?? '')
+              .compareTo(b['id']?.toString() ?? ''));
+    final sortedSnapshots = netWorthSnapshots.map((s) => s.toMap()).toList()
+      ..sort((a, b) => (a['month_key']?.toString() ?? '')
+          .compareTo(b['month_key']?.toString() ?? ''));
 
     return jsonEncode({
       'currency': currencyCode,
@@ -296,6 +365,9 @@ class CloudBackupPayload {
       'entries': sortedEntries,
       'investments': sortedInvestments,
       'wallets': sortedWallets,
+      if (sortedTransactions.isNotEmpty)
+        'walletTransactions': sortedTransactions,
+      if (sortedSnapshots.isNotEmpty) 'netWorthSnapshots': sortedSnapshots,
       if (security != null) 'security': security!.toFingerprintMap(),
     });
   }

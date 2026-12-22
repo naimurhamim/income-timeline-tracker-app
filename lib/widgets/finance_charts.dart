@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import '../models/net_worth_snapshot.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 
 /// Animated circular progress gauge inspired by minimalist sage/mint rings.
@@ -679,5 +682,291 @@ class _DonutPainter extends CustomPainter {
         oldDelegate.strokeWidth != strokeWidth ||
         oldDelegate.emptyTrackColor != emptyTrackColor ||
         oldDelegate.concentricHaloColor != concentricHaloColor;
+  }
+}
+
+/// Interactive pure-Dart monthly Net Worth line + gradient area chart.
+class NetWorthTrendChart extends StatefulWidget {
+  const NetWorthTrendChart({
+    super.key,
+    required this.snapshots,
+    required this.formatAmount,
+    required this.hideBalances,
+    this.height = 148,
+  });
+
+  final List<NetWorthSnapshot> snapshots;
+  final String Function(double) formatAmount;
+  final bool hideBalances;
+  final double height;
+
+  @override
+  State<NetWorthTrendChart> createState() => _NetWorthTrendChartState();
+}
+
+class _NetWorthTrendChartState extends State<NetWorthTrendChart> {
+  int? _selectedIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.glass;
+    final items = widget.snapshots;
+
+    if (items.isEmpty) {
+      return SizedBox(
+        height: widget.height,
+        child: Center(
+          child: Text(
+            'Net worth history records automatically as your balances grow.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: g.textSecondary,
+                ),
+          ),
+        ),
+      );
+    }
+
+    final activeIdx = _selectedIndex != null &&
+            _selectedIndex! >= 0 &&
+            _selectedIndex! < items.length
+        ? _selectedIndex!
+        : items.length - 1;
+    final active = items[activeIdx];
+    final monthFmt = DateFormat('MMM yyyy');
+    final shortFmt = DateFormat('MMM');
+    final activeDate = active.monthDate;
+    final activeLabel =
+        activeDate != null ? monthFmt.format(activeDate) : active.monthKey;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: g.surfaceSubtle,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: g.border),
+          ),
+          child: Row(
+            children: [
+              Text(
+                activeLabel,
+                style: AppTheme.font(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: g.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.hideBalances
+                      ? 'Invested & Cash hidden'
+                      : 'Inv: ${widget.formatAmount(active.totalInvested)} · Cash: ${widget.formatAmount(active.totalCash)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.font(
+                    fontSize: 11,
+                    color: g.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                widget.formatAmount(active.totalAssets),
+                style: AppTheme.font(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: g.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: widget.height - 42,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) {
+                  if (items.length <= 1) {
+                    setState(() => _selectedIndex = 0);
+                    return;
+                  }
+                  const horizontalPad = 14.0;
+                  final usable = math.max(
+                    1.0,
+                    constraints.maxWidth - horizontalPad * 2,
+                  );
+                  final rel =
+                      ((details.localPosition.dx - horizontalPad) / usable)
+                          .clamp(0.0, 1.0);
+                  final idx = (rel * (items.length - 1)).round();
+                  setState(() => _selectedIndex = idx);
+                },
+                child: CustomPaint(
+                  size: Size(constraints.maxWidth, constraints.maxHeight),
+                  painter: _NetWorthLinePainter(
+                    snapshots: items,
+                    selectedIndex: activeIdx,
+                    lineColor: g.primary,
+                    fillColor: g.primary.withValues(alpha: 0.18),
+                    gridColor: g.border.withValues(alpha: 0.55),
+                    dotBorderColor: g.surface,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (var i = 0; i < items.length; i++)
+              if (items.length <= 6 ||
+                  i == 0 ||
+                  i == items.length - 1 ||
+                  i % 2 == 0)
+                Text(
+                  items[i].monthDate != null
+                      ? shortFmt.format(items[i].monthDate!)
+                      : items[i].monthKey,
+                  style: AppTheme.font(
+                    fontSize: 10,
+                    fontWeight:
+                        i == activeIdx ? FontWeight.w800 : FontWeight.w500,
+                    color: i == activeIdx ? g.primary : g.textSecondary,
+                  ),
+                ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _NetWorthLinePainter extends CustomPainter {
+  const _NetWorthLinePainter({
+    required this.snapshots,
+    required this.selectedIndex,
+    required this.lineColor,
+    required this.fillColor,
+    required this.gridColor,
+    required this.dotBorderColor,
+  });
+
+  final List<NetWorthSnapshot> snapshots;
+  final int selectedIndex;
+  final Color lineColor;
+  final Color fillColor;
+  final Color gridColor;
+  final Color dotBorderColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (snapshots.isEmpty) return;
+
+    const hPad = 14.0;
+    const vPadTop = 10.0;
+    const vPadBottom = 8.0;
+    final chartW = math.max(1.0, size.width - hPad * 2);
+    final chartH = math.max(1.0, size.height - vPadTop - vPadBottom);
+
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 0.8;
+    for (final frac in [0.0, 0.5, 1.0]) {
+      final y = vPadTop + chartH * frac;
+      canvas.drawLine(Offset(hPad, y), Offset(size.width - hPad, y), gridPaint);
+    }
+
+    var minVal = snapshots.first.totalAssets;
+    var maxVal = snapshots.first.totalAssets;
+    for (final s in snapshots) {
+      if (s.totalAssets < minVal) minVal = s.totalAssets;
+      if (s.totalAssets > maxVal) maxVal = s.totalAssets;
+    }
+
+    final span = maxVal - minVal;
+    final lowerBound = span < 1 ? math.max(0.0, minVal * 0.85) : minVal - span * 0.12;
+    final upperBound = span < 1 ? (maxVal <= 0 ? 100.0 : maxVal * 1.15) : maxVal + span * 0.12;
+    final effectiveSpan = math.max(1.0, upperBound - lowerBound);
+
+    final points = <Offset>[];
+    for (var i = 0; i < snapshots.length; i++) {
+      final x = snapshots.length == 1
+          ? size.width / 2
+          : hPad + (i / (snapshots.length - 1)) * chartW;
+      final norm = ((snapshots[i].totalAssets - lowerBound) / effectiveSpan)
+          .clamp(0.0, 1.0);
+      final y = vPadTop + chartH * (1.0 - norm);
+      points.add(Offset(x, y));
+    }
+
+    if (points.length >= 2) {
+      final linePath = Path()..moveTo(points.first.dx, points.first.dy);
+      for (var i = 0; i < points.length - 1; i++) {
+        final p0 = points[i];
+        final p1 = points[i + 1];
+        final midX = (p0.dx + p1.dx) / 2;
+        linePath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+      }
+
+      final areaPath = Path.from(linePath)
+        ..lineTo(points.last.dx, vPadTop + chartH)
+        ..lineTo(points.first.dx, vPadTop + chartH)
+        ..close();
+
+      final areaPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [fillColor, fillColor.withValues(alpha: 0.0)],
+        ).createShader(Rect.fromLTWH(hPad, vPadTop, chartW, chartH));
+      canvas.drawPath(areaPath, areaPaint);
+
+      final linePaint = Paint()
+        ..color = lineColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round;
+      canvas.drawPath(linePath, linePaint);
+    }
+
+    for (var i = 0; i < points.length; i++) {
+      final p = points[i];
+      final isSelected = i == selectedIndex;
+      if (isSelected) {
+        canvas.drawCircle(
+          p,
+          8,
+          Paint()..color = lineColor.withValues(alpha: 0.2),
+        );
+      }
+      canvas.drawCircle(
+        p,
+        isSelected ? 5.2 : 3.2,
+        Paint()..color = dotBorderColor,
+      );
+      canvas.drawCircle(
+        p,
+        isSelected ? 3.8 : 2.1,
+        Paint()..color = lineColor,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NetWorthLinePainter oldDelegate) {
+    return oldDelegate.snapshots != snapshots ||
+        oldDelegate.selectedIndex != selectedIndex ||
+        oldDelegate.lineColor != lineColor ||
+        oldDelegate.fillColor != fillColor ||
+        oldDelegate.gridColor != gridColor;
   }
 }

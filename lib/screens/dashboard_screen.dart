@@ -19,6 +19,7 @@ import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/mark_received_dialog.dart';
+import '../widgets/privacy_eye_icon.dart';
 import 'add_investment_screen.dart';
 import 'entry_detail_screen.dart';
 
@@ -163,7 +164,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         totalAssetsValue: investmentProvider.totalInvested +
                             walletProvider.totalCashBalance,
                         splitBreakdownLabel:
-                            'Invested: ${formatInvestmentAmount(currency, investmentProvider.totalInvested)} · Cash: ${formatInvestmentAmount(currency, walletProvider.totalCashBalance)}',
+                            'Invested: ${displayInvestmentAmount(currency, investmentProvider.totalInvested)} · Cash: ${displayInvestmentAmount(currency, walletProvider.totalCashBalance)}',
                         assetCount:
                             investmentProvider.allInvestments.length +
                                 walletProvider.allWallets.length,
@@ -173,7 +174,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         monthTotal: monthTotal,
                         pastOverdueCount: pastOverdueCount,
                         pastOverdueLabel: pastOverdueCount > 0
-                            ? 'Past overdue: ${formatInvestmentAmount(currency, pastOverdueTotal)} ($pastOverdueCount)'
+                            ? 'Past overdue: ${displayInvestmentAmount(currency, pastOverdueTotal)} ($pastOverdueCount)'
                             : null,
                         onInvestTap: widget.onNavigateToInvest,
                         onUpcomingTap: () =>
@@ -322,6 +323,30 @@ class _DashboardHeroCard extends StatelessWidget {
                                     fontWeight: FontWeight.w700,
                                   ),
                         ),
+                        const SizedBox(width: 6),
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            key: const Key('privacy_toggle_button'),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              currency.toggleHideBalances();
+                            },
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                            child: Container(
+                              padding: const EdgeInsets.all(5),
+                              decoration: BoxDecoration(
+                                color: g.heroPillBg,
+                                shape: BoxShape.circle,
+                              ),
+                              child: PrivacyEyeIcon(
+                                hidden: currency.hideBalances,
+                                color: g.heroFg,
+                                size: 15,
+                              ),
+                            ),
+                          ),
+                        ),
                         const Spacer(),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -362,7 +387,7 @@ class _DashboardHeroCard extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: AnimatedCurrencyText(
                         value: totalAssetsValue,
-                        formatter: (v) => formatInvestmentAmount(currency, v),
+                        formatter: (v) => displayInvestmentAmount(currency, v),
                         style: Theme.of(context)
                             .textTheme
                             .displayLarge
@@ -398,7 +423,7 @@ class _DashboardHeroCard extends StatelessWidget {
                   icon: Icons.south_west_rounded,
                   label: 'This Month',
                   amount: thisMonthRemainingValue,
-                  formatter: (v) => formatInvestmentAmount(currency, v),
+                  formatter: (v) => displayInvestmentAmount(currency, v),
                   onTap: onUpcomingTap,
                 ),
               ),
@@ -408,7 +433,7 @@ class _DashboardHeroCard extends StatelessWidget {
                   icon: Icons.check_rounded,
                   label: 'Received',
                   amount: thisMonthReceivedValue,
-                  formatter: (v) => formatInvestmentAmount(currency, v),
+                  formatter: (v) => displayInvestmentAmount(currency, v),
                   onTap: onReceivedTap,
                 ),
               ),
@@ -641,11 +666,6 @@ class _UpcomingOverviewCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = context.glass;
     final theme = Theme.of(context);
-    final currencyFormat = NumberFormat.currency(
-      locale: currency.locale,
-      symbol: currency.symbol,
-      decimalDigits: 0,
-    );
 
     if (upcomingAll.isEmpty) {
       return GlassContainer(
@@ -873,7 +893,7 @@ class _UpcomingOverviewCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  currencyFormat.format(next.amount),
+                  currency.displayAmount(next.amount),
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w900,
                     color: g.primary,
@@ -942,7 +962,7 @@ class _UpcomingOverviewCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          currencyFormat.format(item.amount),
+                          currency.displayAmount(item.amount),
                           style: theme.textTheme.labelLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: g.textPrimary,

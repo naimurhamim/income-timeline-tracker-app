@@ -4,9 +4,11 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../models/category.dart';
 import '../models/entry.dart';
+import '../models/investment.dart';
 import '../providers/category_provider.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
+import '../providers/investment_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
@@ -38,6 +40,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   bool _hasRecurringEndDate = false;
   DateTime? _recurringEndDate;
   DateTime? _receivedDate;
+  String? _linkedInvestmentId;
 
   bool get isEditing => widget.editEntry != null;
 
@@ -61,6 +64,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
       if (e.isReceived) {
         _receivedDate = e.receivedDate ?? e.expectedDate;
       }
+      _linkedInvestmentId = e.linkedInvestmentId;
     }
   }
 
@@ -72,6 +76,14 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     super.dispose();
   }
 
+  List<InvestmentModel> _maybeWatchInvestments(BuildContext context) {
+    try {
+      return context.watch<InvestmentProvider>().allInvestments;
+    } catch (_) {
+      return const <InvestmentModel>[];
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -79,6 +91,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final categoryProvider = context.watch<CategoryProvider>();
     final currency = context.watch<CurrencyProvider>();
+    final availableInvestments = _maybeWatchInvestments(context);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -142,6 +155,12 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
+                                ),
+                              if (availableInvestments.isNotEmpty)
+                                _buildLinkedAssetRow(
+                                  theme,
+                                  g,
+                                  availableInvestments,
                                 ),
                               ReceiptKeyValueRow(
                                 rowKey: const Key('entry_repeat_row'),
@@ -500,6 +519,89 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     );
   }
 
+  Widget _buildLinkedAssetRow(
+    ThemeData theme,
+    GlassTokens g,
+    List<InvestmentModel> investments,
+  ) {
+    InvestmentModel? linked;
+    if (_linkedInvestmentId != null) {
+      for (final inv in investments) {
+        if (inv.id == _linkedInvestmentId) {
+          linked = inv;
+          break;
+        }
+      }
+    }
+    return ReceiptKeyValueRow(
+      rowKey: const Key('entry_linked_asset_row'),
+      label: 'Linked Asset',
+      showChevron: true,
+      onTap: () => _pickLinkedInvestment(investments),
+      value: Text(
+        linked?.title ?? 'None',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: linked != null ? g.primary : g.textSecondary,
+          fontWeight: linked != null ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickLinkedInvestment(List<InvestmentModel> investments) async {
+    final g = context.glass;
+    final picked = await showAppAnimatedDialog<String?>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: g.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: BorderSide(color: g.glassBorder),
+        ),
+        title: const Text('Link Asset (Optional)'),
+        content: SizedBox(
+          width: 320,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  dense: true,
+                  leading: Icon(Icons.close_rounded, color: g.textSecondary),
+                  title: const Text('None (Standalone Income)'),
+                  trailing: _linkedInvestmentId == null
+                      ? Icon(Icons.check_rounded, color: g.primary)
+                      : null,
+                  onTap: () => Navigator.pop(ctx, ''),
+                ),
+                for (final inv in investments)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(
+                      InvestmentModel.iconDataFor(inv.icon),
+                      color: g.primary,
+                    ),
+                    title: Text(inv.title),
+                    subtitle: Text(inv.type),
+                    trailing: _linkedInvestmentId == inv.id
+                        ? Icon(Icons.check_rounded, color: g.primary)
+                        : null,
+                    onTap: () => Navigator.pop(ctx, inv.id),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _linkedInvestmentId = picked.isEmpty ? null : picked;
+    });
+  }
+
   Widget _buildNotesSection(ThemeData theme, GlassTokens g) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -640,6 +742,8 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
           ? _receivedDate
           : widget.editEntry?.receivedDate,
       parentId: widget.editEntry?.parentId,
+      linkedInvestmentId: _linkedInvestmentId,
+      taxRatePercent: widget.editEntry?.taxRatePercent,
       createdAt: widget.editEntry?.createdAt,
     );
 

@@ -129,7 +129,9 @@ class UpcomingHeroCard extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             Text(
-              currencyFormat.format(entry.amount),
+              currency.hideBalances
+                  ? currency.displayAmount(entry.amount)
+                  : currencyFormat.format(entry.amount),
               style: TextStyle(
                 color: heroFg,
                 fontSize: 34,

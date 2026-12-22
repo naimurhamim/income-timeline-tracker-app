@@ -10,7 +10,9 @@ import 'package:money_tracker/data/data_repository.dart';
 import 'package:money_tracker/models/category.dart';
 import 'package:money_tracker/models/entry.dart';
 import 'package:money_tracker/models/investment.dart';
+import 'package:money_tracker/models/net_worth_snapshot.dart';
 import 'package:money_tracker/models/wallet.dart';
+import 'package:money_tracker/models/wallet_transaction.dart';
 import 'package:money_tracker/providers/account_provider.dart';
 import 'package:money_tracker/providers/category_provider.dart';
 import 'package:money_tracker/providers/currency_provider.dart';
@@ -50,15 +52,23 @@ class _InMemoryRepo implements DataRepository {
     List<InvestmentModel>? investments,
     List<WalletModel>? wallets,
     List<CategoryModel>? categories,
+    List<WalletTransaction>? walletTransactions,
+    List<NetWorthSnapshot>? netWorthSnapshots,
   })  : _entries = List<EntryModel>.from(entries ?? const []),
         _investments = List<InvestmentModel>.from(investments ?? const []),
         _wallets = List<WalletModel>.from(wallets ?? const []),
-        _categories = List<CategoryModel>.from(categories ?? const []);
+        _categories = List<CategoryModel>.from(categories ?? const []),
+        _walletTransactions =
+            List<WalletTransaction>.from(walletTransactions ?? const []),
+        _netWorthSnapshots =
+            List<NetWorthSnapshot>.from(netWorthSnapshots ?? const []);
 
   final List<EntryModel> _entries;
   final List<InvestmentModel> _investments;
   final List<WalletModel> _wallets;
   final List<CategoryModel> _categories;
+  final List<WalletTransaction> _walletTransactions;
+  final List<NetWorthSnapshot> _netWorthSnapshots;
 
   @override
   bool get isCloud => false;
@@ -126,17 +136,87 @@ class _InMemoryRepo implements DataRepository {
   }
 
   @override
+  Future<List<WalletTransaction>> getWalletTransactions({
+    bool preferServer = false,
+  }) async {
+    final sorted = List<WalletTransaction>.from(_walletTransactions)
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return sorted;
+  }
+
+  @override
+  Future<void> saveWalletTransaction(WalletTransaction transaction) async {
+    _walletTransactions.removeWhere((t) => t.id == transaction.id);
+    _walletTransactions.add(transaction);
+  }
+
+  @override
+  Future<void> deleteWalletTransaction(String id) async {
+    _walletTransactions.removeWhere((t) => t.id == id);
+  }
+
+  @override
+  Future<void> deleteWalletTransactionsBySourceEntry(
+    String sourceEntryId,
+  ) async {
+    _walletTransactions.removeWhere((t) => t.sourceEntryId == sourceEntryId);
+  }
+
+  @override
+  Future<List<NetWorthSnapshot>> getNetWorthSnapshots({
+    bool preferServer = false,
+  }) async {
+    final sorted = List<NetWorthSnapshot>.from(_netWorthSnapshots)
+      ..sort((a, b) => a.monthKey.compareTo(b.monthKey));
+    return sorted;
+  }
+
+  @override
+  Future<void> saveNetWorthSnapshot(NetWorthSnapshot snapshot) async {
+    _netWorthSnapshots.removeWhere((s) => s.monthKey == snapshot.monthKey);
+    _netWorthSnapshots.add(snapshot);
+  }
+
+  @override
   Future<void> saveAll({
     List<CategoryModel> categories = const [],
     List<EntryModel> entries = const [],
     List<InvestmentModel> investments = const [],
     List<WalletModel> wallets = const [],
+    List<WalletTransaction> walletTransactions = const [],
+    List<NetWorthSnapshot> netWorthSnapshots = const [],
     bool waitForServer = false,
     void Function(int done, int total)? onProgress,
-  }) async {}
+  }) async {
+    for (final c in categories) {
+      await saveCategory(c);
+    }
+    for (final e in entries) {
+      await saveEntry(e);
+    }
+    for (final i in investments) {
+      await saveInvestment(i);
+    }
+    for (final w in wallets) {
+      await saveWallet(w);
+    }
+    for (final tx in walletTransactions) {
+      await saveWalletTransaction(tx);
+    }
+    for (final s in netWorthSnapshots) {
+      await saveNetWorthSnapshot(s);
+    }
+  }
 
   @override
-  Future<void> clearAll({bool waitForServer = false}) async {}
+  Future<void> clearAll({bool waitForServer = false}) async {
+    _categories.clear();
+    _entries.clear();
+    _investments.clear();
+    _wallets.clear();
+    _walletTransactions.clear();
+    _netWorthSnapshots.clear();
+  }
 }
 
 void main() {

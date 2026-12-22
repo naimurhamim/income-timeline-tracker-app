@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../models/net_worth_snapshot.dart';
 import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
+import '../providers/net_worth_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
 import '../widgets/finance_charts.dart';
 import '../widgets/glass_surface.dart';
+import 'add_investment_screen.dart';
 
 class SummaryScreen extends StatefulWidget {
   const SummaryScreen({super.key});
@@ -21,6 +24,14 @@ class SummaryScreen extends StatefulWidget {
 class _SummaryScreenState extends State<SummaryScreen> {
   int _selectedYear = DateTime.now().year;
   int _yearDirection = 1;
+
+  NetWorthProvider? _maybeWatchNetWorth(BuildContext context) {
+    try {
+      return context.watch<NetWorthProvider>();
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +46,11 @@ class _SummaryScreenState extends State<SummaryScreen> {
       decimalDigits: 0,
     );
     final entryProvider = context.watch<EntryProvider>();
+    final netWorthProvider = _maybeWatchNetWorth(context);
+    final netWorthSnapshots = netWorthProvider?.recentSnapshots() ??
+        const <NetWorthSnapshot>[];
+    final momDelta = netWorthProvider?.deltaFromPreviousMonth;
+    final momPct = netWorthProvider?.percentFromPreviousMonth;
 
     final monthlySummary = entryProvider.getEstimatedMonthlySummary(_selectedYear);
     final nonEmptyMonths = monthlySummary
@@ -183,7 +199,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                                 ? 'Est. This Year'
                                 : 'Est. $_selectedYear',
                             entryProvider.getEstimatedYearlyTotal(_selectedYear),
-                            currencyFormat,
+                            currency,
                             Icons.schedule_rounded,
                             g.isMinimal
                                 ? g.textPrimary
@@ -200,7 +216,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                             isDark,
                             'Received',
                             entryProvider.getYearlyReceived(_selectedYear),
-                            currencyFormat,
+                            currency,
                             Icons.check_circle_rounded,
                             g.isMinimal
                                 ? g.textPrimary
@@ -210,6 +226,65 @@ class _SummaryScreenState extends State<SummaryScreen> {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+
+                // ─── Net Worth Growth Trend ───
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                    child: Row(
+                      children: [
+                        Text(
+                          'Net Worth Trend',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (momDelta != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: g.primarySoft,
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.pill),
+                            ),
+                            child: Text(
+                              currency.hideBalances
+                                  ? 'Hidden'
+                                  : '${momDelta >= 0 ? '+' : '-'}${formatInvestmentAmountCompact(currency, momDelta.abs())}${momPct != null ? ' (${momPct >= 0 ? '+' : ''}${momPct.toStringAsFixed(1)}%)' : ''}',
+                              style: AppTheme.font(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: momDelta >= 0 ? g.success : g.danger,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                    child: GlassContainer(
+                      borderRadius: AppRadius.lg,
+                      blur: 0,
+                      elevated: true,
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: NetWorthTrendChart(
+                        key: const Key('net_worth_trend_chart'),
+                        snapshots: netWorthSnapshots,
+                        hideBalances: currency.hideBalances,
+                        formatAmount: (v) =>
+                            displayInvestmentAmount(currency, v),
+                      ),
                     ),
                   ),
                 ),
@@ -238,10 +313,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
                       child: MonthlyBarChart(
                         key: ValueKey('monthly_bar_$_selectedYear'),
                         points: chartPoints,
-                        formatAmount: (v) => formatInvestmentAmountCompact(
-                          currency,
-                          v,
-                        ),
+                        formatAmount: (v) => currency.hideBalances
+                            ? '${currency.symbol}•••••'
+                            : formatInvestmentAmountCompact(currency, v),
                       ),
                     ),
                   ),
@@ -294,7 +368,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                             CategoryDonutChart(
                               key: ValueKey('category_donut_$_selectedYear'),
                               segments: donutSegments,
-                              centerValue: currency.compact(totalByType),
+                              centerValue: currency.displayCompact(totalByType),
                               centerLabel: '$_selectedYear',
                             ),
                             const SizedBox(height: AppSpacing.md),
@@ -349,7 +423,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
                                       ),
                                       const SizedBox(width: 14),
                                       Text(
-                                        currencyFormat.format(e.value),
+                                        currency.hideBalances
+                                            ? currency.displayAmount(e.value)
+                                            : currencyFormat.format(e.value),
                                         style: theme.textTheme.titleSmall
                                             ?.copyWith(
                                           fontWeight: FontWeight.w800,
@@ -397,6 +473,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                               _buildMonthRow(
                                 theme,
                                 g,
+                                currency,
                                 currencyFormat,
                                 nonEmptyMonths[i],
                               ),
@@ -428,6 +505,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
   Widget _buildMonthRow(
     ThemeData theme,
     GlassTokens g,
+    CurrencyProvider currency,
     NumberFormat currencyFormat,
     Map<String, dynamic> month,
   ) {
@@ -481,7 +559,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
                               size: 12, color: g.warning),
                           const SizedBox(width: 3),
                           Text(
-                            currencyFormat.format(upcoming),
+                            currency.hideBalances
+                                ? currency.displayAmount(upcoming)
+                                : currencyFormat.format(upcoming),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: g.warning,
                               fontWeight: FontWeight.w600,
@@ -497,7 +577,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
                               size: 12, color: g.success),
                           const SizedBox(width: 3),
                           Text(
-                            currencyFormat.format(received),
+                            currency.hideBalances
+                                ? currency.displayAmount(received)
+                                : currencyFormat.format(received),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: g.success,
                               fontWeight: FontWeight.w600,
@@ -511,7 +593,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
             ),
           ),
           Text(
-            currencyFormat.format(upcoming + received),
+            currency.hideBalances
+                ? currency.displayAmount(upcoming + received)
+                : currencyFormat.format(upcoming + received),
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
             ),
@@ -535,7 +619,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
     bool isDark,
     String title,
     double amount,
-    NumberFormat currencyFormat,
+    CurrencyProvider currency,
     IconData icon,
     Color color,
   ) {
@@ -584,7 +668,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
             fit: BoxFit.scaleDown,
             child: AnimatedCurrencyText(
               value: amount,
-              formatter: (v) => currencyFormat.format(v),
+              formatter: (v) => displayInvestmentAmount(currency, v),
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
                 color: g.textPrimary,
