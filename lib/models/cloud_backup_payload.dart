@@ -6,6 +6,7 @@ import 'entry.dart';
 import 'investment.dart';
 import 'net_worth_snapshot.dart';
 import 'security_settings.dart';
+import 'trash_item.dart';
 import 'wallet.dart';
 import 'wallet_transaction.dart';
 
@@ -16,7 +17,7 @@ class CloudBackupPayload {
   static const String backupAppId = 'money_tracker';
 
   const CloudBackupPayload({
-    this.schemaVersion = 6,
+    this.schemaVersion = 7,
     required this.updatedAt,
     this.currencyCode = 'BDT',
     required this.categories,
@@ -25,6 +26,7 @@ class CloudBackupPayload {
     this.wallets = const [],
     this.walletTransactions = const [],
     this.netWorthSnapshots = const [],
+    this.trashItems = const [],
     this.security,
   });
 
@@ -37,6 +39,7 @@ class CloudBackupPayload {
   final List<WalletModel> wallets;
   final List<WalletTransaction> walletTransactions;
   final List<NetWorthSnapshot> netWorthSnapshots;
+  final List<TrashItem> trashItems;
   final SecuritySettings? security;
 
   bool get isMeaningfullyEmpty =>
@@ -44,6 +47,7 @@ class CloudBackupPayload {
       investments.isEmpty &&
       wallets.isEmpty &&
       walletTransactions.isEmpty &&
+      trashItems.isEmpty &&
       categories.where((c) => !c.isDefault).isEmpty;
 
   Map<String, dynamic> toBackupJson({bool includeSecurity = true}) {
@@ -61,6 +65,7 @@ class CloudBackupPayload {
       'wallets': wallets.map((w) => w.toMap()).toList(),
       'walletTransactions': walletTransactions.map((t) => t.toMap()).toList(),
       'netWorthSnapshots': netWorthSnapshots.map((s) => s.toMap()).toList(),
+      'trashItems': trashItems.map((item) => item.toMap()).toList(),
       if (includeSecurity && security != null) 'security': security!.toMap(),
     };
   }
@@ -88,7 +93,8 @@ class CloudBackupPayload {
     final hasSection = map['entries'] is List ||
         map['categories'] is List ||
         map['investments'] is List ||
-        map['wallets'] is List;
+        map['wallets'] is List ||
+        map['trashItems'] is List;
     if (!hasSection) {
       throw const FormatException(
         'This is not a valid H-AssetFlow backup file.',
@@ -172,6 +178,18 @@ class CloudBackupPayload {
       }
     }
 
+    final rawTrash = map['trashItems'] as List<dynamic>? ?? const [];
+    final trashItems = <TrashItem>[];
+    for (final raw in rawTrash) {
+      if (raw is Map) {
+        try {
+          trashItems.add(TrashItem.fromMap(Map<String, dynamic>.from(raw)));
+        } catch (e) {
+          debugPrint('Skipping invalid trash item during parse: $e');
+        }
+      }
+    }
+
     final rawVersion = map['schemaVersion'] ?? map['version'];
     final schemaVersion = rawVersion is num ? rawVersion.toInt() : 2;
     final parsedUpdated =
@@ -201,6 +219,7 @@ class CloudBackupPayload {
       wallets: wallets,
       walletTransactions: walletTransactions,
       netWorthSnapshots: netWorthSnapshots,
+      trashItems: trashItems,
       security: parsedSecurity,
     );
   }
@@ -323,8 +342,20 @@ class CloudBackupPayload {
     final mergedSnapshots = snapByMonth.values.toList()
       ..sort((a, b) => a.monthKey.compareTo(b.monthKey));
 
+    final trashById = <String, TrashItem>{
+      for (final t in local.trashItems) t.id: t,
+    };
+    for (final t in trashItems) {
+      final existing = trashById[t.id];
+      if (existing == null || t.deletedAt.isAfter(existing.deletedAt)) {
+        trashById[t.id] = t;
+      }
+    }
+    final mergedTrash = trashById.values.toList()
+      ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+
     return CloudBackupPayload(
-      schemaVersion: 6,
+      schemaVersion: 7,
       updatedAt: DateTime.now(),
       currencyCode: resolvedCurrency,
       categories: mergedCategories,
@@ -333,6 +364,7 @@ class CloudBackupPayload {
       wallets: mergedWallets,
       walletTransactions: mergedTransactions,
       netWorthSnapshots: mergedSnapshots,
+      trashItems: mergedTrash,
       security: resolvedSecurity,
     );
   }
@@ -358,6 +390,9 @@ class CloudBackupPayload {
     final sortedSnapshots = netWorthSnapshots.map((s) => s.toMap()).toList()
       ..sort((a, b) => (a['month_key']?.toString() ?? '')
           .compareTo(b['month_key']?.toString() ?? ''));
+    final sortedTrash = trashItems.map((t) => t.toMap()).toList()
+      ..sort((a, b) =>
+          (a['id']?.toString() ?? '').compareTo(b['id']?.toString() ?? ''));
 
     return jsonEncode({
       'currency': currencyCode,
@@ -368,6 +403,7 @@ class CloudBackupPayload {
       if (sortedTransactions.isNotEmpty)
         'walletTransactions': sortedTransactions,
       if (sortedSnapshots.isNotEmpty) 'netWorthSnapshots': sortedSnapshots,
+      if (sortedTrash.isNotEmpty) 'trashItems': sortedTrash,
       if (security != null) 'security': security!.toFingerprintMap(),
     });
   }

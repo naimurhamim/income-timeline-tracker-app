@@ -15,6 +15,7 @@ import 'entry_provider.dart';
 import 'investment_provider.dart';
 import 'net_worth_provider.dart';
 import 'notification_provider.dart';
+import 'trash_provider.dart';
 import 'wallet_provider.dart';
 
 enum SyncBannerKind { info, loaded, saved, synced, error }
@@ -55,6 +56,7 @@ class AccountProvider extends ChangeNotifier {
   InvestmentProvider? _investments;
   WalletProvider? _wallets;
   NetWorthProvider? _netWorth;
+  TrashProvider? _trash;
   CurrencyProvider? _currency;
   AuthService? _auth;
   NotificationProvider? _notifications;
@@ -107,6 +109,7 @@ class AccountProvider extends ChangeNotifier {
     required InvestmentProvider investments,
     required WalletProvider wallets,
     NetWorthProvider? netWorth,
+    TrashProvider? trash,
     required CurrencyProvider currency,
     AuthService? auth,
     NotificationProvider? notifications,
@@ -116,6 +119,7 @@ class AccountProvider extends ChangeNotifier {
     _investments = investments;
     _wallets = wallets;
     _netWorth = netWorth;
+    _trash = trash;
     _currency = currency;
     _auth = auth;
     _notifications = notifications;
@@ -125,6 +129,7 @@ class AccountProvider extends ChangeNotifier {
     investments.setOnDataChanged(scheduleAutoBackup);
     wallets.setOnDataChanged(scheduleAutoBackup);
     netWorth?.setOnDataChanged(scheduleAutoBackup);
+    trash?.setOnDataChanged(scheduleAutoBackup);
     currency.setOnDataChanged(scheduleAutoBackup);
     auth?.setOnSecurityChanged(scheduleAutoBackup);
   }
@@ -409,6 +414,7 @@ class AccountProvider extends ChangeNotifier {
       await _investments?.loadInvestments();
       await _wallets?.loadWallets();
       await _netWorth?.loadSnapshots();
+      await _trash?.loadTrash(purgeExpired: false);
     } finally {
       _suppressAutoSync = false;
     }
@@ -486,6 +492,7 @@ class AccountProvider extends ChangeNotifier {
       await _entries?.loadAll();
       await _investments?.loadInvestments();
       await _wallets?.loadWallets();
+      await _trash?.loadTrash();
       _entries?.syncNotificationsAndAlerts();
     } finally {
       _suppressAutoSync = false;
@@ -690,8 +697,9 @@ class AccountProvider extends ChangeNotifier {
     final wallets = await repo.getWallets();
     final walletTransactions = await repo.getWalletTransactions();
     final netWorthSnapshots = await repo.getNetWorthSnapshots();
+    final trashItems = await repo.getTrashItems();
     return CloudBackupPayload(
-      schemaVersion: 6,
+      schemaVersion: 7,
       updatedAt: DateTime.now(),
       currencyCode: currencyCode,
       categories: categories,
@@ -700,6 +708,7 @@ class AccountProvider extends ChangeNotifier {
       wallets: wallets,
       walletTransactions: walletTransactions,
       netWorthSnapshots: netWorthSnapshots,
+      trashItems: trashItems,
       security: _auth?.exportSecuritySettings(),
     );
   }
@@ -726,6 +735,7 @@ class AccountProvider extends ChangeNotifier {
         wallets: payload.wallets,
         walletTransactions: payload.walletTransactions,
         netWorthSnapshots: payload.netWorthSnapshots,
+        trashItems: payload.trashItems,
       );
       if (_currency != null && payload.currencyCode.isNotEmpty) {
         await _currency!.applyRestoredCurrency(payload.currencyCode);
@@ -735,6 +745,7 @@ class AccountProvider extends ChangeNotifier {
       await _investments?.loadInvestments();
       await _wallets?.loadWallets();
       await _netWorth?.loadSnapshots();
+      await _trash?.loadTrash(purgeExpired: false);
       _entries?.syncNotificationsAndAlerts();
     } finally {
       _suppressAutoSync = false;
@@ -788,6 +799,8 @@ class AccountProvider extends ChangeNotifier {
     _entries?.setOnDataChanged(null);
     _investments?.setOnDataChanged(null);
     _wallets?.setOnDataChanged(null);
+    _netWorth?.setOnDataChanged(null);
+    _trash?.setOnDataChanged(null);
     _currency?.setOnDataChanged(null);
     _auth?.setOnSecurityChanged(null);
     super.dispose();

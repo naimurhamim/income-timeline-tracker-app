@@ -30,6 +30,7 @@ class BackupService {
       final wallets = await _repo.getWallets();
       final walletTransactions = await _repo.getWalletTransactions();
       final netWorthSnapshots = await _repo.getNetWorthSnapshots();
+      final trashItems = await _repo.getTrashItems();
 
       var effectiveCurrency = currencyCode;
       if (effectiveCurrency == null || effectiveCurrency.isEmpty) {
@@ -42,7 +43,7 @@ class BackupService {
       }
 
       final payload = CloudBackupPayload(
-        schemaVersion: 6,
+        schemaVersion: 7,
         updatedAt: DateTime.now(),
         currencyCode: effectiveCurrency,
         categories: categories,
@@ -51,6 +52,7 @@ class BackupService {
         wallets: wallets,
         walletTransactions: walletTransactions,
         netWorthSnapshots: netWorthSnapshots,
+        trashItems: trashItems,
         security: null,
       );
 
@@ -115,6 +117,7 @@ class BackupService {
         wallets: payload.wallets,
         walletTransactions: payload.walletTransactions,
         netWorthSnapshots: payload.netWorthSnapshots,
+        trashItems: payload.trashItems,
       );
       if (currencyProvider != null && payload.currencyCode.isNotEmpty) {
         await currencyProvider.applyRestoredCurrency(payload.currencyCode);
@@ -134,6 +137,7 @@ class BackupService {
     final existingWallets = await repo.getWallets();
     final existingTxs = await repo.getWalletTransactions();
     final existingSnapshots = await repo.getNetWorthSnapshots();
+    final existingTrash = await repo.getTrashItems();
 
     final merged = mergeIncoming(
       existing: existingCats,
@@ -147,7 +151,7 @@ class BackupService {
     );
 
     final mergedPayload = CloudBackupPayload(
-      schemaVersion: 6,
+      schemaVersion: 7,
       updatedAt: DateTime.now(),
       currencyCode: payload.currencyCode,
       categories: merged.categories,
@@ -156,9 +160,10 @@ class BackupService {
       wallets: merged.wallets,
       walletTransactions: payload.walletTransactions,
       netWorthSnapshots: payload.netWorthSnapshots,
+      trashItems: payload.trashItems,
     ).mergeWithLocal(
       CloudBackupPayload(
-        schemaVersion: 6,
+        schemaVersion: 7,
         updatedAt: DateTime.now(),
         currencyCode: currencyProvider?.code ?? 'BDT',
         categories: existingCats,
@@ -167,6 +172,7 @@ class BackupService {
         wallets: existingWallets,
         walletTransactions: existingTxs,
         netWorthSnapshots: existingSnapshots,
+        trashItems: existingTrash,
       ),
     );
 
@@ -177,6 +183,7 @@ class BackupService {
       wallets: merged.wallets,
       walletTransactions: mergedPayload.walletTransactions,
       netWorthSnapshots: mergedPayload.netWorthSnapshots,
+      trashItems: mergedPayload.trashItems,
     );
 
     if (currencyProvider != null &&

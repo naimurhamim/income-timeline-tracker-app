@@ -13,6 +13,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/glass_tokens.dart';
 import '../widgets/app_animations.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/entry_list_tile.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/income_mini_calendar.dart';
@@ -773,8 +774,10 @@ class EntriesScreenState extends State<EntriesScreen>
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
         ),
-        title: const Text('Delete Entry?'),
-        content: const Text('This action cannot be undone.'),
+        title: const Text('Move Entry to Trash?'),
+        content: const Text(
+          'You can restore this entry from Settings -> Trash within 30 days.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -784,6 +787,7 @@ class EntriesScreenState extends State<EntriesScreen>
             onPressed: () {
               Navigator.pop(ctx);
               provider.deleteEntry(id);
+              showAppToast(context, 'Moved to Trash');
             },
             style: FilledButton.styleFrom(
               backgroundColor: g.isMinimal ? g.primary : AppColors.error,

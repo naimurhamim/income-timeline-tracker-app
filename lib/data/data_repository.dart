@@ -3,6 +3,7 @@ import '../models/category.dart';
 import '../models/entry.dart';
 import '../models/investment.dart';
 import '../models/net_worth_snapshot.dart';
+import '../models/trash_item.dart';
 import '../models/wallet.dart';
 import '../models/wallet_transaction.dart';
 
@@ -48,6 +49,12 @@ abstract class DataRepository {
   });
   Future<void> saveNetWorthSnapshot(NetWorthSnapshot snapshot);
 
+  // Soft-Deleted Trash Bin (30-day auto-purge)
+  Future<List<TrashItem>> getTrashItems({bool preferServer = false});
+  Future<void> saveTrashItem(TrashItem item);
+  Future<void> deleteTrashItem(String id);
+  Future<void> clearTrashItems();
+
   /// Inserts or replaces many records at once.
   ///
   /// When [waitForServer] is true (cloud only) the future completes only
@@ -59,6 +66,7 @@ abstract class DataRepository {
     List<WalletModel> wallets = const [],
     List<WalletTransaction> walletTransactions = const [],
     List<NetWorthSnapshot> netWorthSnapshots = const [],
+    List<TrashItem> trashItems = const [],
     bool waitForServer = false,
     void Function(int done, int total)? onProgress,
   });

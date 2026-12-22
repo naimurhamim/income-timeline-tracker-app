@@ -11,6 +11,7 @@ import 'providers/entry_provider.dart';
 import 'providers/category_provider.dart';
 import 'providers/investment_provider.dart';
 import 'providers/net_worth_provider.dart';
+import 'providers/trash_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/update_provider.dart';
@@ -52,6 +53,7 @@ class MoneyTrackerApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => InvestmentProvider()),
         ChangeNotifierProvider(create: (_) => WalletProvider()),
         ChangeNotifierProvider(create: (_) => NetWorthProvider()),
+        ChangeNotifierProvider(create: (_) => TrashProvider()),
         ChangeNotifierProvider(create: (_) => AuthService()),
         ChangeNotifierProvider(create: (_) => CurrencyProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
@@ -178,6 +180,7 @@ class _AppInitializerState extends State<AppInitializer>
           Provider.of<WalletProvider>(context, listen: false);
       final netWorthProvider =
           Provider.of<NetWorthProvider>(context, listen: false);
+      final trashProvider = Provider.of<TrashProvider>(context, listen: false);
       final currencyProvider =
           Provider.of<CurrencyProvider>(context, listen: false);
       final authService = Provider.of<AuthService>(context, listen: false);
@@ -198,16 +201,26 @@ class _AppInitializerState extends State<AppInitializer>
         investments: investmentProvider,
         wallets: walletProvider,
         netWorth: netWorthProvider,
+        trash: trashProvider,
         currency: currencyProvider,
         auth: authService,
         notifications: notifProvider,
       );
+
+      void syncTrash() {
+        unawaited(trashProvider.loadTrash(purgeExpired: false));
+      }
+
+      entryProvider.onTrashChanged = syncTrash;
+      investmentProvider.onTrashChanged = syncTrash;
+      walletProvider.onTrashChanged = syncTrash;
 
       await categoryProvider.loadCategories();
       await entryProvider.loadAll();
       await investmentProvider.loadInvestments();
       await walletProvider.loadWallets();
       await netWorthProvider.loadSnapshots();
+      await trashProvider.loadTrash();
 
       void syncCurrentMonthSnapshot() {
         unawaited(

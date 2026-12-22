@@ -19,6 +19,7 @@ import '../widgets/bouncy_tap.dart';
 import '../widgets/calculator_keyboard.dart';
 import '../widgets/finance_charts.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/matured_investment_dialog.dart';
 import '../widgets/privacy_eye_icon.dart';
 import '../widgets/wallet_transfer_and_history.dart';
 import 'add_investment_screen.dart';
@@ -171,7 +172,7 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
     if (confirmed != true) return;
     await onDelete();
     if (!context.mounted) return;
-    showAppToast(context, 'Deleted "$itemTitle"');
+    showAppToast(context, 'Moved "$itemTitle" to Trash');
   }
 
   void _openAddInvestmentScreen({
@@ -588,6 +589,8 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
           (context, index) {
             final inv = filtered[index];
             final validityBadge = _buildValidityBadgeData(inv, g, isDark);
+            final daysLeft = inv.daysUntilValidity();
+            final isMaturedOrToday = daysLeft != null && daysLeft <= 0;
             final earnedTotal = entryProvider.totalEarnedForInvestment(inv.id);
             return Slidable(
               key: ValueKey('inv_${inv.id}'),
@@ -639,6 +642,14 @@ class InvestmentsScreenState extends State<InvestmentsScreen> {
                     ? 'Earned ${displayInvestmentAmount(currency, earnedTotal)}'
                     : null,
                 validityBadge: validityBadge,
+                validityBadgeKey:
+                    isMaturedOrToday ? Key('matured_badge_${inv.id}') : null,
+                onTapValidityBadge: isMaturedOrToday
+                    ? () => showMaturedInvestmentDialog(
+                          context,
+                          investment: inv,
+                        )
+                    : null,
                 onTapCard: () => _openAddInvestmentScreen(edit: inv),
                 onTapAmount: () => _quickEditAmount(
                   context: context,
@@ -1469,6 +1480,8 @@ class _AssetRecordTile extends StatelessWidget {
   final String? dateLabel;
   final String? earnedBadgeText;
   final _ValidityBadgeData? validityBadge;
+  final Key? validityBadgeKey;
+  final VoidCallback? onTapValidityBadge;
   final VoidCallback onTapCard;
   final VoidCallback onTapAmount;
 
@@ -1484,6 +1497,8 @@ class _AssetRecordTile extends StatelessWidget {
     this.dateLabel,
     this.earnedBadgeText,
     this.validityBadge,
+    this.validityBadgeKey,
+    this.onTapValidityBadge,
   });
 
   @override
@@ -1577,40 +1592,60 @@ class _AssetRecordTile extends StatelessWidget {
                     ],
                     if (validityBadge != null) ...[
                       const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: validityBadge!.color.withValues(alpha: 0.13),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          key: validityBadgeKey,
+                          onTap: onTapValidityBadge,
                           borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: validityBadge!.color.withValues(alpha: 0.28),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              validityBadge!.icon,
-                              size: 11,
-                              color: validityBadge!.color,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
                             ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                validityBadge!.text,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTheme.font(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: validityBadge!.color,
-                                ),
+                            decoration: BoxDecoration(
+                              color:
+                                  validityBadge!.color.withValues(alpha: 0.13),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: validityBadge!.color
+                                    .withValues(alpha: 0.28),
                               ),
                             ),
-                          ],
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  validityBadge!.icon,
+                                  size: 11,
+                                  color: validityBadge!.color,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    onTapValidityBadge != null
+                                        ? '${validityBadge!.text} · Renew / Encash'
+                                        : validityBadge!.text,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTheme.font(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: validityBadge!.color,
+                                    ),
+                                  ),
+                                ),
+                                if (onTapValidityBadge != null) ...[
+                                  const SizedBox(width: 2),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 12,
+                                    color: validityBadge!.color,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ],

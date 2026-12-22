@@ -944,8 +944,8 @@ class _ReceiptCustomTypeDialogState extends State<_ReceiptCustomTypeDialog> {
   }
 }
 
-/// Lightweight Material-chip alternative without importing `RawChip`/`Icons.cancel`,
-/// keeping the compiled MaterialIcons font tree-shake subset identical for OTA patches.
+/// Lightweight pill selector avoiding Material's `RawChip`, keeping the
+/// compiled MaterialIcons font tree-shake subset identical for OTA patches.
 class CompactSelectChip extends StatelessWidget {
   const CompactSelectChip({
     super.key,

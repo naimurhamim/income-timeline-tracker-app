@@ -11,6 +11,7 @@ import 'package:money_tracker/models/category.dart';
 import 'package:money_tracker/models/entry.dart';
 import 'package:money_tracker/models/investment.dart';
 import 'package:money_tracker/models/net_worth_snapshot.dart';
+import 'package:money_tracker/models/trash_item.dart';
 import 'package:money_tracker/models/wallet.dart';
 import 'package:money_tracker/models/wallet_transaction.dart';
 import 'package:money_tracker/providers/account_provider.dart';
@@ -54,6 +55,7 @@ class _InMemoryRepo implements DataRepository {
     List<CategoryModel>? categories,
     List<WalletTransaction>? walletTransactions,
     List<NetWorthSnapshot>? netWorthSnapshots,
+    List<TrashItem>? trashItems,
   })  : _entries = List<EntryModel>.from(entries ?? const []),
         _investments = List<InvestmentModel>.from(investments ?? const []),
         _wallets = List<WalletModel>.from(wallets ?? const []),
@@ -61,7 +63,8 @@ class _InMemoryRepo implements DataRepository {
         _walletTransactions =
             List<WalletTransaction>.from(walletTransactions ?? const []),
         _netWorthSnapshots =
-            List<NetWorthSnapshot>.from(netWorthSnapshots ?? const []);
+            List<NetWorthSnapshot>.from(netWorthSnapshots ?? const []),
+        _trashItems = List<TrashItem>.from(trashItems ?? const []);
 
   final List<EntryModel> _entries;
   final List<InvestmentModel> _investments;
@@ -69,6 +72,7 @@ class _InMemoryRepo implements DataRepository {
   final List<CategoryModel> _categories;
   final List<WalletTransaction> _walletTransactions;
   final List<NetWorthSnapshot> _netWorthSnapshots;
+  final List<TrashItem> _trashItems;
 
   @override
   bool get isCloud => false;
@@ -178,6 +182,29 @@ class _InMemoryRepo implements DataRepository {
   }
 
   @override
+  Future<List<TrashItem>> getTrashItems({bool preferServer = false}) async {
+    final sorted = List<TrashItem>.from(_trashItems)
+      ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+    return sorted;
+  }
+
+  @override
+  Future<void> saveTrashItem(TrashItem item) async {
+    _trashItems.removeWhere((t) => t.id == item.id);
+    _trashItems.add(item);
+  }
+
+  @override
+  Future<void> deleteTrashItem(String id) async {
+    _trashItems.removeWhere((t) => t.id == id);
+  }
+
+  @override
+  Future<void> clearTrashItems() async {
+    _trashItems.clear();
+  }
+
+  @override
   Future<void> saveAll({
     List<CategoryModel> categories = const [],
     List<EntryModel> entries = const [],
@@ -185,6 +212,7 @@ class _InMemoryRepo implements DataRepository {
     List<WalletModel> wallets = const [],
     List<WalletTransaction> walletTransactions = const [],
     List<NetWorthSnapshot> netWorthSnapshots = const [],
+    List<TrashItem> trashItems = const [],
     bool waitForServer = false,
     void Function(int done, int total)? onProgress,
   }) async {
@@ -206,6 +234,9 @@ class _InMemoryRepo implements DataRepository {
     for (final s in netWorthSnapshots) {
       await saveNetWorthSnapshot(s);
     }
+    for (final t in trashItems) {
+      await saveTrashItem(t);
+    }
   }
 
   @override
@@ -216,6 +247,7 @@ class _InMemoryRepo implements DataRepository {
     _wallets.clear();
     _walletTransactions.clear();
     _netWorthSnapshots.clear();
+    _trashItems.clear();
   }
 }
 

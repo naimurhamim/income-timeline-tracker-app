@@ -6,6 +6,7 @@ import '../providers/currency_provider.dart';
 import '../providers/entry_provider.dart';
 import '../providers/investment_provider.dart';
 import '../providers/theme_provider.dart';
+import '../providers/trash_provider.dart';
 import '../providers/update_provider.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
@@ -17,6 +18,7 @@ import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/glass_surface.dart';
 import 'pin_setup_screen.dart';
+import 'trash_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -150,6 +152,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final authService = context.watch<AuthService>();
     final currencyProvider = context.watch<CurrencyProvider>();
     final updateProvider = context.watch<UpdateProvider>();
+    TrashProvider? trashProvider;
+    try {
+      trashProvider = context.watch<TrashProvider>();
+    } catch (_) {}
+    final trashCount = trashProvider?.count ?? 0;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -583,6 +590,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   ),
                                 ],
                               ],
+                            ),
+                          ),
+                        ),
+                        const Divider(height: 1),
+
+                        // 5. Trash Bin (30-day recovery)
+                        KeyedSubtree(
+                          key: const Key('settings_trash_row'),
+                          child: _SettingsRow(
+                            icon: Icons.delete_outline_rounded,
+                            title: 'Trash',
+                            subtitle: trashCount > 0
+                                ? '$trashCount item${trashCount == 1 ? '' : 's'} · Auto-deletes after 30 days'
+                                : 'Restore deleted records · 30-day auto-delete',
+                            badgeText: trashCount > 0 ? '$trashCount' : null,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => const TrashScreen(),
+                              ),
                             ),
                           ),
                         ),

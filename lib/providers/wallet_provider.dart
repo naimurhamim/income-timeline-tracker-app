@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import '../data/data_repository.dart';
 import '../models/entry.dart';
+import '../models/trash_item.dart';
 import '../models/wallet.dart';
 import '../models/wallet_transaction.dart';
 
@@ -37,6 +39,7 @@ class WalletProvider extends ChangeNotifier {
   String? _selectedTypeFilter;
   String _searchQuery = '';
   VoidCallback? _onDataChanged;
+  VoidCallback? onTrashChanged;
 
   List<WalletModel> get allWallets => _wallets;
   List<WalletTransaction> get allTransactions =>
@@ -181,10 +184,75 @@ class WalletProvider extends ChangeNotifier {
     _onDataChanged?.call();
   }
 
-  Future<void> deleteWallet(String id) async {
+  Future<void> deleteWallet(String id, {bool moveToTrash = true}) async {
+    if (moveToTrash) {
+      final existing = getById(id);
+      if (existing != null) {
+        final txs = transactionsForWallet(id);
+        await _repo.saveTrashItem(
+          TrashItem(
+            itemType: TrashItem.typeWallet,
+            originalId: existing.id,
+            title: existing.title,
+            subtitle: existing.type,
+            amount: existing.balance,
+            payloadJson: jsonEncode({
+              'wallet': existing.toMap(),
+              'transactions': txs.map((t) => t.toMap()).toList(),
+            }),
+          ),
+        );
+      }
+    }
     await _repo.deleteWallet(id);
     await loadWallets();
+    if (moveToTrash) {
+      onTrashChanged?.call();
+    }
     _onDataChanged?.call();
+  }
+
+  /// Credits [amount] from encashing a matured investment into [targetWalletId]
+  /// (or auto `"Bank Account"` if null) and links it to [encashSourceId] so
+  /// restoring the investment from Trash reverses the credit automatically.
+  Future<WalletModel> recordEncashCredit({
+    required String encashSourceId,
+    required String title,
+    required double amount,
+    String? targetWalletId,
+    DateTime? timestamp,
+  }) async {
+    WalletModel? target;
+    if (targetWalletId != null) {
+      final current = await _repo.getWallets();
+      for (final w in current) {
+        if (w.id == targetWalletId) {
+          target = w;
+          break;
+        }
+      }
+    }
+    target ??= await ensureDefaultBankAccount();
+
+    final now = timestamp ?? DateTime.now();
+    final updated = target.copyWith(
+      balance: target.balance + amount,
+      updatedAt: now,
+    );
+    final tx = WalletTransaction(
+      type: WalletTransaction.typeIncomeCredit,
+      toWalletId: target.id,
+      amount: amount,
+      sourceEntryId: encashSourceId,
+      note: 'Matured: $title',
+      timestamp: now,
+    );
+
+    await _repo.saveWallet(updated);
+    await _repo.saveWalletTransaction(tx);
+    await loadWallets();
+    _onDataChanged?.call();
+    return updated;
   }
 
   /// Ensures a default `"Bank Account"` wallet exists so received income always

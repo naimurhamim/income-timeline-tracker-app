@@ -159,7 +159,7 @@ class _AddWalletScreenState extends State<AddWalletScreen> {
     if (confirmed != true) return;
     await provider.deleteWallet(existing.id);
     if (!mounted) return;
-    showAppToast(context, 'Deleted "${existing.title}"');
+    showAppToast(context, 'Moved "${existing.title}" to Trash');
     navigator.pop();
   }
 

@@ -409,8 +409,10 @@ class _EntryDetailDialog extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
         ),
-        title: const Text('Delete Entry?'),
-        content: const Text('This action cannot be undone.'),
+        title: const Text('Move Entry to Trash?'),
+        content: const Text(
+          'You can restore this entry from Settings -> Trash within 30 days.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -432,7 +434,7 @@ class _EntryDetailDialog extends StatelessWidget {
     if (dialogContext.mounted) {
       showAppToast(
         dialogContext,
-        'Deleted "${entry.title}"',
+        'Moved "${entry.title}" to Trash',
         overlay: rootOverlay,
       );
       Navigator.pop(dialogContext);
@@ -891,8 +893,10 @@ class EntryDetailScreen extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.lg),
           side: BorderSide(color: g.glassBorder),
         ),
-        title: const Text('Delete Entry?'),
-        content: const Text('This action cannot be undone.'),
+        title: const Text('Move Entry to Trash?'),
+        content: const Text(
+          'You can restore this entry from Settings -> Trash within 30 days.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),

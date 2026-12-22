@@ -6,6 +6,7 @@ import 'package:money_tracker/models/category.dart';
 import 'package:money_tracker/models/entry.dart';
 import 'package:money_tracker/models/investment.dart';
 import 'package:money_tracker/models/net_worth_snapshot.dart';
+import 'package:money_tracker/models/trash_item.dart';
 import 'package:money_tracker/models/wallet.dart';
 import 'package:money_tracker/models/wallet_transaction.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -87,6 +88,19 @@ class _InMemoryTestRepository implements DataRepository {
   Future<void> saveNetWorthSnapshot(NetWorthSnapshot snapshot) async {}
 
   @override
+  Future<List<TrashItem>> getTrashItems({bool preferServer = false}) async =>
+      const [];
+
+  @override
+  Future<void> saveTrashItem(TrashItem item) async {}
+
+  @override
+  Future<void> deleteTrashItem(String id) async {}
+
+  @override
+  Future<void> clearTrashItems() async {}
+
+  @override
   Future<void> saveAll({
     List<CategoryModel> categories = const [],
     List<EntryModel> entries = const [],
@@ -94,6 +108,7 @@ class _InMemoryTestRepository implements DataRepository {
     List<WalletModel> wallets = const [],
     List<WalletTransaction> walletTransactions = const [],
     List<NetWorthSnapshot> netWorthSnapshots = const [],
+    List<TrashItem> trashItems = const [],
     bool waitForServer = false,
     void Function(int done, int total)? onProgress,
   }) async {}

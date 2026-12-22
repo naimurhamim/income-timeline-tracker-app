@@ -9,6 +9,7 @@ import '../models/entry.dart';
 import '../models/category.dart';
 import '../models/investment.dart';
 import '../models/net_worth_snapshot.dart';
+import '../models/trash_item.dart';
 import '../models/wallet.dart';
 import '../models/wallet_transaction.dart';
 
@@ -23,7 +24,7 @@ class DatabaseHelper implements DataRepository {
 
   static const String _dbName = 'money_tracker.db';
   static const String _backupBeforeV4 = 'money_tracker_backup_v3.db';
-  static const int _dbVersion = 7;
+  static const int _dbVersion = 8;
 
   // Table names
   static const String tableEntries = 'entries';
@@ -32,6 +33,7 @@ class DatabaseHelper implements DataRepository {
   static const String tableWallets = 'wallets';
   static const String tableWalletTransactions = 'wallet_transactions';
   static const String tableNetWorthSnapshots = 'net_worth_snapshots';
+  static const String tableTrashItems = 'trash_items';
 
   @override
   bool get isCloud => false;
@@ -182,6 +184,23 @@ class DatabaseHelper implements DataRepository {
     ''');
   }
 
+  Future<void> _createTrashItemsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableTrashItems (
+        id TEXT PRIMARY KEY,
+        item_type TEXT NOT NULL,
+        original_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        subtitle TEXT,
+        amount REAL NOT NULL,
+        payload_json TEXT NOT NULL,
+        reason TEXT NOT NULL DEFAULT 'deleted',
+        encash_source_id TEXT,
+        deleted_at TEXT NOT NULL
+      )
+    ''');
+  }
+
   Future<void> _insertDefaultCategories(DatabaseExecutor db) async {
     for (final category in CategoryModel.defaultCategories) {
       await db.insert(
@@ -198,6 +217,7 @@ class DatabaseHelper implements DataRepository {
     await _createWalletsTable(db);
     await _createWalletTransactionsTable(db);
     await _createNetWorthSnapshotsTable(db);
+    await _createTrashItemsTable(db);
     await _insertDefaultCategories(db);
   }
 
@@ -238,6 +258,9 @@ class DatabaseHelper implements DataRepository {
       }
       await _createWalletTransactionsTable(db);
       await _createNetWorthSnapshotsTable(db);
+    }
+    if (oldVersion < 8) {
+      await _createTrashItemsTable(db);
     }
   }
 
@@ -481,6 +504,39 @@ class DatabaseHelper implements DataRepository {
   }
 
   // ═══════════════════════════════════
+  // TRASH Operations
+  // ═══════════════════════════════════
+
+  @override
+  Future<List<TrashItem>> getTrashItems({bool preferServer = false}) async {
+    final db = await database;
+    final maps = await db.query(tableTrashItems, orderBy: 'deleted_at DESC');
+    return maps.map((map) => TrashItem.fromMap(map)).toList();
+  }
+
+  @override
+  Future<void> saveTrashItem(TrashItem item) async {
+    final db = await database;
+    await db.insert(
+      tableTrashItems,
+      item.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> deleteTrashItem(String id) async {
+    final db = await database;
+    await db.delete(tableTrashItems, where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<void> clearTrashItems() async {
+    final db = await database;
+    await db.delete(tableTrashItems);
+  }
+
+  // ═══════════════════════════════════
   // Bulk Operations
   // ═══════════════════════════════════
 
@@ -492,6 +548,7 @@ class DatabaseHelper implements DataRepository {
     List<WalletModel> wallets = const [],
     List<WalletTransaction> walletTransactions = const [],
     List<NetWorthSnapshot> netWorthSnapshots = const [],
+    List<TrashItem> trashItems = const [],
     bool waitForServer = false,
     void Function(int done, int total)? onProgress,
   }) async {
@@ -501,7 +558,8 @@ class DatabaseHelper implements DataRepository {
         investments.length +
         wallets.length +
         walletTransactions.length +
-        netWorthSnapshots.length;
+        netWorthSnapshots.length +
+        trashItems.length;
     await db.transaction((txn) async {
       final batch = txn.batch();
       for (final c in categories) {
@@ -528,6 +586,10 @@ class DatabaseHelper implements DataRepository {
         batch.insert(tableNetWorthSnapshots, snap.toMap(),
             conflictAlgorithm: ConflictAlgorithm.replace);
       }
+      for (final trash in trashItems) {
+        batch.insert(tableTrashItems, trash.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
       await batch.commit(noResult: true);
     });
     onProgress?.call(total, total);
@@ -542,6 +604,7 @@ class DatabaseHelper implements DataRepository {
       await txn.delete(tableWallets);
       await txn.delete(tableWalletTransactions);
       await txn.delete(tableNetWorthSnapshots);
+      await txn.delete(tableTrashItems);
       await txn.delete(tableCategories);
       await _insertDefaultCategories(txn);
     });

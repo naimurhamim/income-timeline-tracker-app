@@ -10,6 +10,7 @@ import 'package:money_tracker/models/google_account_profile.dart';
 import 'package:money_tracker/models/investment.dart';
 import 'package:money_tracker/models/net_worth_snapshot.dart';
 import 'package:money_tracker/models/security_settings.dart';
+import 'package:money_tracker/models/trash_item.dart';
 import 'package:money_tracker/models/wallet.dart';
 import 'package:money_tracker/models/wallet_transaction.dart';
 import 'package:money_tracker/providers/account_provider.dart';
@@ -35,6 +36,7 @@ class _FakeDataRepository implements DataRepository {
   final Map<String, WalletModel> _wallets = {};
   final Map<String, WalletTransaction> _walletTransactions = {};
   final Map<String, NetWorthSnapshot> _netWorthSnapshots = {};
+  final Map<String, TrashItem> _trashItems = {};
 
   @override
   bool get isCloud => false;
@@ -132,6 +134,25 @@ class _FakeDataRepository implements DataRepository {
   }
 
   @override
+  Future<List<TrashItem>> getTrashItems({bool preferServer = false}) async =>
+      _trashItems.values.toList();
+
+  @override
+  Future<void> saveTrashItem(TrashItem item) async {
+    _trashItems[item.id] = item;
+  }
+
+  @override
+  Future<void> deleteTrashItem(String id) async {
+    _trashItems.remove(id);
+  }
+
+  @override
+  Future<void> clearTrashItems() async {
+    _trashItems.clear();
+  }
+
+  @override
   Future<void> saveAll({
     List<CategoryModel> categories = const [],
     List<EntryModel> entries = const [],
@@ -139,6 +160,7 @@ class _FakeDataRepository implements DataRepository {
     List<WalletModel> wallets = const [],
     List<WalletTransaction> walletTransactions = const [],
     List<NetWorthSnapshot> netWorthSnapshots = const [],
+    List<TrashItem> trashItems = const [],
     bool waitForServer = false,
     void Function(int done, int total)? onProgress,
   }) async {
@@ -160,6 +182,9 @@ class _FakeDataRepository implements DataRepository {
     for (final s in netWorthSnapshots) {
       _netWorthSnapshots[s.monthKey] = s;
     }
+    for (final t in trashItems) {
+      _trashItems[t.id] = t;
+    }
   }
 
   @override
@@ -170,6 +195,7 @@ class _FakeDataRepository implements DataRepository {
     _wallets.clear();
     _walletTransactions.clear();
     _netWorthSnapshots.clear();
+    _trashItems.clear();
   }
 }
 
@@ -380,7 +406,7 @@ void main() {
       );
 
       final decoded = CloudBackupPayload.fromJsonString(payload.toJsonString());
-      expect(decoded.schemaVersion, 6);
+      expect(decoded.schemaVersion, 7);
       expect(decoded.security, isNotNull);
       expect(decoded.security!.hasConfiguredPin, isTrue);
       expect(decoded.security!.pinHash, hash);
@@ -421,7 +447,7 @@ void main() {
       );
 
       final merged = cloud.mergeWithLocal(local);
-      expect(merged.schemaVersion, 6);
+      expect(merged.schemaVersion, 7);
       expect(merged.security?.pinEnabled, isFalse);
 
       final newerLocal = local.mergeWithLocal(

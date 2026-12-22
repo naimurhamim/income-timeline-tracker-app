@@ -15,6 +15,7 @@ import '../widgets/app_animations.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/calculator_keyboard.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/matured_investment_dialog.dart';
 import '../widgets/receipt_form_widgets.dart';
 
 /// Formats an investment amount cleanly (omits `.00` for whole numbers).
@@ -516,7 +517,7 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
       await entryProvider.deleteUpcomingEntriesForInvestment(existing.id);
     }
     if (!mounted) return;
-    showAppToast(context, 'Deleted "${existing.title}"');
+    showAppToast(context, 'Moved "${existing.title}" to Trash');
     navigator.pop();
   }
 
@@ -694,6 +695,79 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (isEditing &&
+                                  widget.editInvestment!.daysUntilValidity() !=
+                                      null &&
+                                  widget.editInvestment!
+                                          .daysUntilValidity()! <=
+                                      0) ...[
+                                Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    key: const Key('edit_matured_action_banner'),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.md,
+                                    ),
+                                    onTap: () async {
+                                      final navigator = Navigator.of(context);
+                                      final handled =
+                                          await showMaturedInvestmentDialog(
+                                        context,
+                                        investment: widget.editInvestment!,
+                                      );
+                                      if (handled && mounted) {
+                                        navigator.pop();
+                                      }
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: g.primarySoft,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.md,
+                                        ),
+                                        border: Border.all(
+                                          color: g.primary
+                                              .withValues(alpha: 0.35),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            widget.editInvestment!.isMatured()
+                                                ? Icons.warning_rounded
+                                                : Icons.today_rounded,
+                                            size: 16,
+                                            color: g.primary,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              widget.editInvestment!.isMatured()
+                                                  ? 'Investment Matured · Tap to Renew or Encash'
+                                                  : 'Matures Today · Tap to Renew or Encash',
+                                              style: AppTheme.font(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: g.primary,
+                                              ),
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.chevron_right_rounded,
+                                            size: 18,
+                                            color: g.primary,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
                               _buildReceiptHeroSection(theme, g, currency),
                               const DashedReceiptDivider(),
                               _buildTypeSection(theme, g, isDark, types),

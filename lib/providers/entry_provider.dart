@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../data/data_repository.dart';
 import '../models/entry.dart';
+import '../models/trash_item.dart';
 import '../services/notification_service.dart';
 
 class EntryProvider extends ChangeNotifier {
@@ -25,6 +27,7 @@ class EntryProvider extends ChangeNotifier {
 
   /// Called after the entry list changes (used to refresh in-app alerts).
   void Function(List<EntryModel> upcoming)? onEntriesChanged;
+  VoidCallback? onTrashChanged;
   VoidCallback? _onDataChanged;
 
   void setOnDataChanged(VoidCallback? callback) {
@@ -289,9 +292,28 @@ class EntryProvider extends ChangeNotifier {
     await _reloadAfterWrite();
   }
 
-  Future<void> deleteEntry(String id) async {
+  Future<void> deleteEntry(String id, {bool moveToTrash = true}) async {
+    if (moveToTrash) {
+      final existing = getById(id);
+      if (existing != null) {
+        await _repo.saveTrashItem(
+          TrashItem(
+            itemType: TrashItem.typeEntry,
+            originalId: existing.id,
+            title: existing.title,
+            subtitle:
+                '${existing.type} · ${existing.isReceived ? 'Received' : 'Upcoming'}',
+            amount: existing.amount,
+            payloadJson: jsonEncode(existing.toMap()),
+          ),
+        );
+      }
+    }
     await _repo.deleteEntry(id);
     await _reloadAfterWrite();
+    if (moveToTrash) {
+      onTrashChanged?.call();
+    }
   }
 
   Future<EntryModel?> markReceived(
@@ -409,13 +431,56 @@ class EntryProvider extends ChangeNotifier {
 
   /// Removes upcoming scheduled payouts linked to [investmentId] while
   /// preserving all already-received historical records.
-  Future<void> deleteUpcomingEntriesForInvestment(String investmentId) async {
+  Future<void> deleteUpcomingEntriesForInvestment(
+    String investmentId, {
+    bool moveToTrash = true,
+  }) async {
     final toRemove = upcomingEntriesForInvestment(investmentId);
     if (toRemove.isEmpty) return;
     for (final entry in toRemove) {
+      if (moveToTrash) {
+        await _repo.saveTrashItem(
+          TrashItem(
+            itemType: TrashItem.typeEntry,
+            originalId: entry.id,
+            title: entry.title,
+            subtitle: '${entry.type} · Upcoming',
+            amount: entry.amount,
+            payloadJson: jsonEncode(entry.toMap()),
+          ),
+        );
+      }
       await _repo.deleteEntry(entry.id);
     }
     await _reloadAfterWrite();
+    if (moveToTrash) {
+      onTrashChanged?.call();
+    }
+  }
+
+  /// Updates the recurring expiry date of upcoming scheduled income entries
+  /// linked to [investmentId] when renewing a matured investment.
+  Future<int> extendLinkedRecurringEndDate(
+    String investmentId,
+    DateTime newEndDate,
+  ) async {
+    var updated = 0;
+    for (final entry in _allUpcoming) {
+      if (entry.linkedInvestmentId != investmentId || !entry.isRecurring) {
+        continue;
+      }
+      await _repo.saveEntry(
+        entry.copyWith(
+          recurringEndDate: newEndDate,
+          updatedAt: DateTime.now(),
+        ),
+      );
+      updated++;
+    }
+    if (updated > 0) {
+      await _reloadAfterWrite();
+    }
+    return updated;
   }
 
   /// Entries occurring on calendar [date], including recurring projections in

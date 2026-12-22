@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../data/data_repository.dart';
 import '../models/investment.dart';
+import '../models/trash_item.dart';
 import '../services/notification_service.dart';
 
 /// Manages principal capital investment records (FD, Savings, Gold, Pension, custom).
@@ -16,6 +18,7 @@ class InvestmentProvider extends ChangeNotifier {
   String? _selectedTypeFilter;
   String _searchQuery = '';
   VoidCallback? _onDataChanged;
+  VoidCallback? onTrashChanged;
   void Function(List<InvestmentModel>)? onInvestmentsChanged;
 
   List<InvestmentModel> get allInvestments => _investments;
@@ -148,9 +151,40 @@ class InvestmentProvider extends ChangeNotifier {
     _onDataChanged?.call();
   }
 
-  Future<void> deleteInvestment(String id) async {
+  Future<void> deleteInvestment(
+    String id, {
+    bool moveToTrash = true,
+    String reason = TrashItem.reasonDeleted,
+    String? encashSourceId,
+  }) async {
+    if (moveToTrash) {
+      InvestmentModel? existing;
+      for (final inv in _investments) {
+        if (inv.id == id) {
+          existing = inv;
+          break;
+        }
+      }
+      if (existing != null) {
+        await _repo.saveTrashItem(
+          TrashItem(
+            itemType: TrashItem.typeInvestment,
+            originalId: existing.id,
+            title: existing.title,
+            subtitle: existing.type,
+            amount: existing.amount,
+            payloadJson: jsonEncode(existing.toMap()),
+            reason: reason,
+            encashSourceId: encashSourceId,
+          ),
+        );
+      }
+    }
     await _repo.deleteInvestment(id);
     await loadInvestments();
+    if (moveToTrash) {
+      onTrashChanged?.call();
+    }
     _onDataChanged?.call();
   }
 
