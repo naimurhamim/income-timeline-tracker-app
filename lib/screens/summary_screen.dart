@@ -56,15 +56,18 @@ class _SummaryScreenState extends State<SummaryScreen> {
     }).toList();
     final nonZeroTypeEntries =
         amountByType.entries.where((e) => e.value > 0).toList();
-    final monoPalette =
-        isDark ? GlassTokens.monoChartDark : GlassTokens.monoChartLight;
+    final overridePalette = g.isMinimal
+        ? (isDark ? GlassTokens.monoChartDark : GlassTokens.monoChartLight)
+        : (g.isGoldSilver
+            ? (isDark ? GlassTokens.goldChartDark : GlassTokens.goldChartLight)
+            : null);
     final donutSegments = List<DonutSegment>.generate(nonZeroTypeEntries.length, (i) {
       final e = nonZeroTypeEntries[i];
       return DonutSegment(
         label: e.key,
         value: e.value,
-        color: g.isMinimal
-            ? monoPalette[i % monoPalette.length]
+        color: overridePalette != null
+            ? overridePalette[i % overridePalette.length]
             : _getCategoryColor(e.key, isDark, g: g),
       );
     });
@@ -182,7 +185,11 @@ class _SummaryScreenState extends State<SummaryScreen> {
                             entryProvider.getEstimatedYearlyTotal(_selectedYear),
                             currencyFormat,
                             Icons.schedule_rounded,
-                            g.isMinimal ? g.textPrimary : AppColors.warning,
+                            g.isMinimal
+                                ? g.textPrimary
+                                : (g.isGoldSilver
+                                    ? g.warning
+                                    : AppColors.warning),
                           ),
                         ),
                         const SizedBox(width: AppSpacing.md),
@@ -195,7 +202,11 @@ class _SummaryScreenState extends State<SummaryScreen> {
                             entryProvider.getYearlyReceived(_selectedYear),
                             currencyFormat,
                             Icons.check_circle_rounded,
-                            g.isMinimal ? g.textPrimary : AppColors.success,
+                            g.isMinimal
+                                ? g.textPrimary
+                                : (g.isGoldSilver
+                                    ? g.success
+                                    : AppColors.success),
                           ),
                         ),
                       ],
@@ -297,8 +308,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
                                 final percentage = totalByType > 0
                                     ? (e.value / totalByType * 100)
                                     : 0.0;
-                                final dotColor = g.isMinimal
-                                    ? monoPalette[i % monoPalette.length]
+                                final dotColor = overridePalette != null
+                                    ? overridePalette[
+                                        i % overridePalette.length]
                                     : _getCategoryColor(e.key, isDark, g: g);
 
                                 return Padding(
@@ -589,9 +601,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
     bool isDark, {
     required GlassTokens g,
   }) {
-    if (g.isMinimal) {
-      final palette =
-          isDark ? GlassTokens.monoChartDark : GlassTokens.monoChartLight;
+    if (g.isMinimal || g.isGoldSilver) {
+      final palette = g.isGoldSilver
+          ? (isDark ? GlassTokens.goldChartDark : GlassTokens.goldChartLight)
+          : (isDark ? GlassTokens.monoChartDark : GlassTokens.monoChartLight);
       switch (type.toLowerCase()) {
         case 'fd':
           return palette[0];

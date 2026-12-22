@@ -365,8 +365,12 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
                                 color: g.isMinimal
                                     ? g.surfaceSubtle
                                     : (diff > 0
-                                            ? AppColors.success
-                                            : AppColors.error)
+                                            ? (g.isGoldSilver
+                                                ? g.success
+                                                : AppColors.success)
+                                            : (g.isGoldSilver
+                                                ? g.danger
+                                                : AppColors.error))
                                         .withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(10),
                               ),
@@ -380,8 +384,12 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
                                     color: g.isMinimal
                                         ? g.textPrimary
                                         : (diff > 0
-                                            ? AppColors.success
-                                            : AppColors.error),
+                                            ? (g.isGoldSilver
+                                                ? g.success
+                                                : AppColors.success)
+                                            : (g.isGoldSilver
+                                                ? g.danger
+                                                : AppColors.error)),
                                   ),
                                 ),
                               ),
@@ -522,12 +530,12 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
                 _KeySpec(
                   label: 'Done',
                   icon: Icons.check_rounded,
-                  color: g.isMinimal
+                  color: !g.isForestGlass
                       ? (hasValidResult ? g.primary : g.surfaceSubtle)
                       : (hasValidResult
                           ? AppColors.accentLime
                           : Colors.grey.withValues(alpha: 0.25)),
-                  textColor: g.isMinimal
+                  textColor: !g.isForestGlass
                       ? (hasValidResult ? g.onPrimary : g.textSecondary)
                       : (hasValidResult
                           ? AppColors.primaryTeal
@@ -563,19 +571,23 @@ class _CalculatorBottomSheetState extends State<_CalculatorBottomSheet> {
     GlassTokens g,
     bool isDark,
   ) {
-    final opBg = g.isMinimal
-        ? (isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7))
-        : (isDark
-            ? AppColors.primaryTeal.withValues(alpha: 0.65)
-            : AppColors.primaryTeal.withValues(alpha: 0.12));
+    final opBg = g.isGoldSilver
+        ? (isDark ? const Color(0xFF282218) : const Color(0xFFE9E2D2))
+        : (g.isMinimal
+            ? (isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7))
+            : (isDark
+                ? AppColors.primaryTeal.withValues(alpha: 0.65)
+                : AppColors.primaryTeal.withValues(alpha: 0.12)));
     final numBg = g.surfaceSubtle;
 
     final bgColor = spec.color ?? (spec.isOperator ? opBg : numBg);
     final fgColor = spec.textColor ??
         (spec.isOperator
-            ? (g.isMinimal
-                ? g.textPrimary
-                : (isDark ? AppColors.accentLime : AppColors.primaryTeal))
+            ? (g.isGoldSilver
+                ? g.primary
+                : (g.isMinimal
+                    ? g.textPrimary
+                    : (isDark ? AppColors.accentLime : AppColors.primaryTeal)))
             : g.textPrimary);
 
     return Material(

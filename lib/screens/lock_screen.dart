@@ -300,9 +300,11 @@ class _LockScreenState extends State<LockScreen>
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: g.isMinimal
-                ? const [Color(0xFF000000), Color(0xFF141416)]
-                : const [Color(0xFF0B1A12), Color(0xFF14452F)],
+            colors: g.isGoldSilver
+                ? const [Color(0xFF14110C), Color(0xFF090705)]
+                : (g.isMinimal
+                    ? const [Color(0xFF000000), Color(0xFF141416)]
+                    : const [Color(0xFF0B1A12), Color(0xFF14452F)]),
           ),
         ),
         child: SafeArea(
@@ -331,7 +333,7 @@ class _LockScreenState extends State<LockScreen>
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(22),
                           child: Image.asset(
-                            'assets/images/app_icon.png',
+                            g.appIconAsset,
                             fit: BoxFit.cover,
                           ),
                         ),
@@ -377,9 +379,11 @@ class _LockScreenState extends State<LockScreen>
                                 Icon(
                                   Icons.verified_user_outlined,
                                   size: 14,
-                                  color: g.isMinimal
-                                      ? Colors.white
-                                      : AppColors.accentLime,
+                                  color: g.isGoldSilver
+                                      ? const Color(0xFFE6C26D)
+                                      : (g.isMinimal
+                                          ? Colors.white
+                                          : AppColors.accentLime),
                                 ),
                                 const SizedBox(width: 6),
                                 Flexible(
@@ -426,15 +430,19 @@ class _LockScreenState extends State<LockScreen>
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: filled
-                                    ? (g.isMinimal
-                                        ? Colors.white
-                                        : AppColors.accentLime)
+                                    ? (g.isGoldSilver
+                                        ? const Color(0xFFE6C26D)
+                                        : (g.isMinimal
+                                            ? Colors.white
+                                            : AppColors.accentLime))
                                     : Colors.white.withValues(alpha: 0.3),
                                 border: Border.all(
                                   color: filled
-                                      ? (g.isMinimal
-                                          ? Colors.white
-                                          : AppColors.accentLime)
+                                      ? (g.isGoldSilver
+                                          ? const Color(0xFFE6C26D)
+                                          : (g.isMinimal
+                                              ? Colors.white
+                                              : AppColors.accentLime))
                                       : Colors.white.withValues(alpha: 0.5),
                                   width: 2,
                                 ),

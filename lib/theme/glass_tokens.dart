@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 enum AppThemeStyle {
   forestGlass,
   monochrome,
+  goldSilver,
 }
 
 /// Consistent spacing scale (4/8dp rhythm).
@@ -57,11 +58,12 @@ abstract final class AppLayout {
   }
 }
 
-/// Semantic color, hero gradient, and surface tokens supporting both
-/// Forest Glass and Black & White monochrome theme styles.
+/// Semantic color, hero gradient, and surface tokens supporting Forest Glass,
+/// Black & White monochrome, and Royal Sovereign Gold & Silver theme styles.
 @immutable
 class GlassTokens extends ThemeExtension<GlassTokens> {
   const GlassTokens({
+    required this.style,
     required this.bg,
     required this.bgGradientTop,
     required this.bgGradientBottom,
@@ -102,6 +104,7 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
     required this.heroAccent,
   });
 
+  final AppThemeStyle style;
   final Color bg;
   final Color bgGradientTop;
   final Color bgGradientBottom;
@@ -159,6 +162,39 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
     Color(0xFF3F3F46),
   ];
 
+  static const List<Color> goldChartLight = [
+    Color(0xFF9E7422),
+    Color(0xFF4B5563),
+    Color(0xFFC59632),
+    Color(0xFF6B7280),
+    Color(0xFFE0B85A),
+    Color(0xFF9CA3AF),
+  ];
+
+  static const List<Color> goldChartDark = [
+    Color(0xFFE6C26D),
+    Color(0xFFD8DDE6),
+    Color(0xFFC2963A),
+    Color(0xFF94A3B8),
+    Color(0xFFF3DC9C),
+    Color(0xFF64748B),
+  ];
+
+  bool get isForestGlass => style == AppThemeStyle.forestGlass;
+  bool get isMonochrome => style == AppThemeStyle.monochrome;
+  bool get isGoldSilver => style == AppThemeStyle.goldSilver;
+
+  String get appIconAsset {
+    switch (style) {
+      case AppThemeStyle.forestGlass:
+        return 'assets/images/app_icon.png';
+      case AppThemeStyle.monochrome:
+        return 'assets/images/app_icon_mono.png';
+      case AppThemeStyle.goldSilver:
+        return 'assets/images/app_icon_gold.png';
+    }
+  }
+
   /// Resolves the appropriate token palette for [style] and [isDark].
   static GlassTokens forStyle(AppThemeStyle style, {required bool isDark}) {
     switch (style) {
@@ -166,10 +202,13 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
         return isDark ? dark : light;
       case AppThemeStyle.monochrome:
         return isDark ? monoDark : monoLight;
+      case AppThemeStyle.goldSilver:
+        return isDark ? goldDark : goldLight;
     }
   }
 
   static const GlassTokens light = GlassTokens(
+    style: AppThemeStyle.forestGlass,
     bg: Color(0xFFEFF3EF),
     bgGradientTop: Color(0xFFF6F9F5),
     bgGradientBottom: Color(0xFFE5EDE6),
@@ -211,6 +250,7 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
   );
 
   static const GlassTokens dark = GlassTokens(
+    style: AppThemeStyle.forestGlass,
     bg: Color(0xFF060C09),
     bgGradientTop: Color(0xFF153E29),
     bgGradientBottom: Color(0xFF050907),
@@ -252,6 +292,7 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
   );
 
   static const GlassTokens monoLight = GlassTokens(
+    style: AppThemeStyle.monochrome,
     bg: Color(0xFFFFFFFF),
     bgGradientTop: Color(0xFFFFFFFF),
     bgGradientBottom: Color(0xFFF7F7F8),
@@ -293,6 +334,7 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
   );
 
   static const GlassTokens monoDark = GlassTokens(
+    style: AppThemeStyle.monochrome,
     bg: Color(0xFF000000),
     bgGradientTop: Color(0xFF060606),
     bgGradientBottom: Color(0xFF000000),
@@ -333,8 +375,93 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
     heroAccent: Color(0xFFFFFFFF),
   );
 
+  static const GlassTokens goldLight = GlassTokens(
+    style: AppThemeStyle.goldSilver,
+    bg: Color(0xFFF5F3EC),
+    bgGradientTop: Color(0xFFFAF8F3),
+    bgGradientBottom: Color(0xFFF1EFEA),
+    orbPrimary: Color(0xFFE6D5B0),
+    orbAccent: Color(0xFFD8DDE6),
+    orbSecondary: Color(0xFFEAE5D8),
+    glassFill: Color(0xFFFDFCF9),
+    glassFillElevated: Color(0xFFFFFFFF),
+    glassBorder: Color(0xFFD2CAB9),
+    glassShadow: Color(0x16523C10),
+    surface: Color(0xFFFFFFFF),
+    surfaceSubtle: Color(0xFFEFECE3),
+    primary: Color(0xFF9E7422),
+    onPrimary: Color(0xFFFFFFFF),
+    accent: Color(0xFF6B7280),
+    onAccent: Color(0xFFFFFFFF),
+    primarySoft: Color(0x1F9E7422),
+    textPrimary: Color(0xFF1A1710),
+    textSecondary: Color(0xFF6B6559),
+    border: Color(0xFFDDD8CD),
+    success: Color(0xFF8B651D),
+    warning: Color(0xFFB57D22),
+    danger: Color(0xFFC24641),
+    navDockFill: Color(0xF51B1812),
+    navDockBorder: Color(0x47E6C26D),
+    navIconInactive: Color(0xFFABA496),
+    navIconActiveBg: Color(0xFFE6C26D),
+    navIconActiveFg: Color(0xFF141006),
+    isMinimal: false,
+    heroGradientStart: Color(0xFFCFA64C),
+    heroGradientMid: Color(0xFFAE822C),
+    heroGradientEnd: Color(0xFF87611B),
+    heroFg: Color(0xFFFFFFFF),
+    heroSubFg: Color(0xDBFFFFFF),
+    heroPillBg: Color(0x33FFFFFF),
+    heroInnerBg: Color(0xED141008),
+    heroInnerBorder: Color(0x3DFFE8AE),
+    heroAccent: Color(0xFFFFE59D),
+  );
+
+  static const GlassTokens goldDark = GlassTokens(
+    style: AppThemeStyle.goldSilver,
+    bg: Color(0xFF0A0907),
+    bgGradientTop: Color(0xFF14110C),
+    bgGradientBottom: Color(0xFF070605),
+    orbPrimary: Color(0xFF3A2D15),
+    orbAccent: Color(0xFF2B2F38),
+    orbSecondary: Color(0xFF241D11),
+    glassFill: Color(0xFF161411),
+    glassFillElevated: Color(0xFF1D1A15),
+    glassBorder: Color(0x47E0B966),
+    glassShadow: Color(0x88000000),
+    surface: Color(0xFF161411),
+    surfaceSubtle: Color(0xFF211E18),
+    primary: Color(0xFFE6C26D),
+    onPrimary: Color(0xFF141006),
+    accent: Color(0xFFD8DDE6),
+    onAccent: Color(0xFF111318),
+    primarySoft: Color(0x29E6C26D),
+    textPrimary: Color(0xFFF7F4EC),
+    textSecondary: Color(0xFFB3AC9E),
+    border: Color(0x26D8DBE2),
+    success: Color(0xFFE6C26D),
+    warning: Color(0xFFD9A74A),
+    danger: Color(0xFFE38D83),
+    navDockFill: Color(0xF214120E),
+    navDockBorder: Color(0x42E6C26D),
+    navIconInactive: Color(0xFFA8A295),
+    navIconActiveBg: Color(0xFFE6C26D),
+    navIconActiveFg: Color(0xFF141006),
+    isMinimal: false,
+    heroGradientStart: Color(0xFFDFBF72),
+    heroGradientMid: Color(0xFFBE9540),
+    heroGradientEnd: Color(0xFF8F6B24),
+    heroFg: Color(0xFF141006),
+    heroSubFg: Color(0xC7141006),
+    heroPillBg: Color(0x2E141006),
+    heroInnerBg: Color(0xEB120F0A),
+    heroInnerBorder: Color(0x42FFE8AE),
+    heroAccent: Color(0xFFFFE596),
+  );
+
   @override
   GlassTokens copyWith({
+    AppThemeStyle? style,
     Color? bg,
     Color? bgGradientTop,
     Color? bgGradientBottom,
@@ -375,6 +502,7 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
     Color? heroAccent,
   }) {
     return GlassTokens(
+      style: style ?? this.style,
       bg: bg ?? this.bg,
       bgGradientTop: bgGradientTop ?? this.bgGradientTop,
       bgGradientBottom: bgGradientBottom ?? this.bgGradientBottom,
@@ -420,6 +548,7 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
   GlassTokens lerp(ThemeExtension<GlassTokens>? other, double t) {
     if (other is! GlassTokens) return this;
     return GlassTokens(
+      style: t < 0.5 ? style : other.style,
       bg: Color.lerp(bg, other.bg, t)!,
       bgGradientTop: Color.lerp(bgGradientTop, other.bgGradientTop, t)!,
       bgGradientBottom:

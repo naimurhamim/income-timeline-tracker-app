@@ -38,7 +38,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final GlobalKey _cloudSectionKey = GlobalKey();
 
   String? _expandedSection;
-  String _appVersion = '3.1.3';
+  String _appVersion = '3.1.4';
   bool _notificationsEnabled = true;
   int _handledUpdateSignal = 0;
   int _handledCloudSignal = 0;
@@ -229,6 +229,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   children: [
                                     Expanded(
                                       child: _ThemeStyleOptionTile(
+                                        key: const Key(
+                                          'theme_style_forest_glass',
+                                        ),
                                         title: 'Forest Glass',
                                         swatches: const [
                                           Color(0xFF14452F),
@@ -242,9 +245,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: AppSpacing.sm),
+                                    const SizedBox(width: 6),
                                     Expanded(
                                       child: _ThemeStyleOptionTile(
+                                        key: const Key(
+                                          'theme_style_monochrome',
+                                        ),
                                         title: 'Black & White',
                                         swatches: const [
                                           Color(0xFF000000),
@@ -255,6 +261,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                             AppThemeStyle.monochrome,
                                         onTap: () => themeProvider.setThemeStyle(
                                           AppThemeStyle.monochrome,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: _ThemeStyleOptionTile(
+                                        key: const Key(
+                                          'theme_style_gold_silver',
+                                        ),
+                                        title: 'Gold & Silver',
+                                        swatches: const [
+                                          Color(0xFFE6C26D),
+                                          Color(0xFFD8DDE6),
+                                          Color(0xFF14110C),
+                                        ],
+                                        selected: themeProvider.themeStyle ==
+                                            AppThemeStyle.goldSilver,
+                                        onTap: () => themeProvider.setThemeStyle(
+                                          AppThemeStyle.goldSilver,
                                         ),
                                       ),
                                     ),
@@ -680,6 +705,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return 'Forest Glass';
       case AppThemeStyle.monochrome:
         return 'Black & White';
+      case AppThemeStyle.goldSilver:
+        return 'Gold & Silver';
     }
   }
 
@@ -972,6 +999,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 class _ThemeStyleOptionTile extends StatelessWidget {
   const _ThemeStyleOptionTile({
+    super.key,
     required this.title,
     required this.swatches,
     required this.selected,
@@ -995,7 +1023,7 @@ class _ThemeStyleOptionTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(
@@ -1010,10 +1038,10 @@ class _ThemeStyleOptionTile extends StatelessWidget {
                 children: [
                   for (final color in swatches)
                     Padding(
-                      padding: const EdgeInsets.only(right: 4),
+                      padding: const EdgeInsets.only(right: 3),
                       child: Container(
-                        width: 12,
-                        height: 12,
+                        width: 10,
+                        height: 10,
                         decoration: BoxDecoration(
                           color: color,
                           shape: BoxShape.circle,
@@ -1027,17 +1055,20 @@ class _ThemeStyleOptionTile extends StatelessWidget {
                   const Spacer(),
                   if (selected)
                     Icon(Icons.check_circle_rounded,
-                        size: 16, color: g.primary),
+                        size: 14, color: g.primary),
                 ],
               ),
               const SizedBox(height: 6),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: selected ? g.primary : g.textPrimary,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: selected ? g.primary : g.textPrimary,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  ),
                 ),
               ),
             ],

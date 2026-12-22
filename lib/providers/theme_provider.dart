@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/app_icon_service.dart';
 import '../theme/glass_tokens.dart';
 
 class ThemeProvider extends ChangeNotifier {
@@ -40,6 +41,8 @@ class ThemeProvider extends ChangeNotifier {
         changed = true;
       }
 
+      AppIconService.instance.queueForTheme(_themeStyle);
+
       if (changed) {
         notifyListeners();
       }
@@ -68,6 +71,7 @@ class ThemeProvider extends ChangeNotifier {
   Future<void> setThemeStyle(AppThemeStyle style) async {
     if (_themeStyle == style) return;
     _themeStyle = style;
+    AppIconService.instance.queueForTheme(style);
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();

@@ -450,9 +450,16 @@ class _DashboardHeroCard extends StatelessWidget {
                         child: Text(
                           '$pct%',
                           style: AppTheme.font(
-                            color: g.isMinimal
-                                ? const Color(0xFF0A0A0B)
-                                : const Color(0xFF06160C),
+                            color: ThemeData.estimateBrightnessForColor(
+                                      g.heroAccent,
+                                    ) ==
+                                    Brightness.dark
+                                ? Colors.white
+                                : (g.isGoldSilver
+                                    ? const Color(0xFF141006)
+                                    : (g.isMinimal
+                                        ? const Color(0xFF0A0A0B)
+                                        : const Color(0xFF06160C))),
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                           ),
@@ -485,12 +492,12 @@ class _DashboardHeroCard extends StatelessWidget {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: g.isMinimal
+                  color: !g.isForestGlass
                       ? g.heroPillBg
                       : g.danger.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                   border: Border.all(
-                    color: g.isMinimal
+                    color: !g.isForestGlass
                         ? g.heroInnerBorder
                         : g.danger.withValues(alpha: 0.45),
                   ),
@@ -500,7 +507,8 @@ class _DashboardHeroCard extends StatelessWidget {
                     Icon(
                       Icons.warning_amber_rounded,
                       size: 14,
-                      color: g.isMinimal ? g.heroFg : const Color(0xFFFFD2D2),
+                      color:
+                          !g.isForestGlass ? g.heroFg : const Color(0xFFFFD2D2),
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -509,8 +517,9 @@ class _DashboardHeroCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTheme.font(
-                          color:
-                              g.isMinimal ? g.heroFg : const Color(0xFFFFECEC),
+                          color: !g.isForestGlass
+                              ? g.heroFg
+                              : const Color(0xFFFFECEC),
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -519,7 +528,8 @@ class _DashboardHeroCard extends StatelessWidget {
                     Icon(
                       Icons.chevron_right_rounded,
                       size: 15,
-                      color: g.isMinimal ? g.heroFg : const Color(0xFFFFECEC),
+                      color:
+                          !g.isForestGlass ? g.heroFg : const Color(0xFFFFECEC),
                     ),
                   ],
                 ),

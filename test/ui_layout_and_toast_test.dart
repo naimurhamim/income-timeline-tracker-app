@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
@@ -28,6 +30,7 @@ import 'package:money_tracker/screens/home_shell.dart';
 import 'package:money_tracker/screens/lock_screen.dart';
 import 'package:money_tracker/screens/settings_screen.dart';
 import 'package:money_tracker/screens/summary_screen.dart';
+import 'package:money_tracker/services/app_icon_service.dart';
 import 'package:money_tracker/services/auth_service.dart';
 import 'package:money_tracker/services/cloud_backup_service.dart';
 import 'package:money_tracker/services/update_service.dart';
@@ -1762,5 +1765,416 @@ void main() {
       btn.style?.foregroundColor?.resolve({}),
       GlassTokens.monoDark.onPrimary,
     );
+  });
+
+  test('ThemeProvider persists AppThemeStyle.goldSilver preference', () async {
+    SharedPreferences.setMockInitialValues({});
+    AppIconService.instance.resetForTesting();
+    addTearDown(AppIconService.instance.resetForTesting);
+
+    final first = ThemeProvider();
+    await first.init();
+    expect(first.themeStyle, AppThemeStyle.forestGlass);
+
+    await first.setThemeStyle(AppThemeStyle.goldSilver);
+    expect(first.themeStyle, AppThemeStyle.goldSilver);
+
+    final reloaded = ThemeProvider();
+    await reloaded.init();
+    expect(reloaded.themeStyle, AppThemeStyle.goldSilver);
+  });
+
+  test('AppIconService queues on theme change, applies on pause, and is idempotent',
+      () async {
+    expect(
+      AppIconService.aliasForStyle(AppThemeStyle.forestGlass),
+      AppIconService.aliasForest,
+    );
+    expect(
+      AppIconService.aliasForStyle(AppThemeStyle.monochrome),
+      AppIconService.aliasMonochrome,
+    );
+    expect(
+      AppIconService.aliasForStyle(AppThemeStyle.goldSilver),
+      AppIconService.aliasGold,
+    );
+
+    AppIconService.instance.resetForTesting();
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    const channel = MethodChannel('com.naim.money_tracker/app_icon');
+    final recordedCalls = <MethodCall>[];
+    String activeOsAlias = AppIconService.aliasForest;
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      recordedCalls.add(call);
+      if (call.method == 'getActiveLauncherAlias') {
+        return activeOsAlias;
+      }
+      if (call.method == 'setLauncherAlias') {
+        final args = Map<String, dynamic>.from(call.arguments as Map);
+        activeOsAlias = args['alias'] as String;
+        return true;
+      }
+      return null;
+    });
+
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+      AppIconService.instance.resetForTesting();
+    });
+
+    // Queueing a theme change does not touch the OS launcher until pause.
+    AppIconService.instance.queueForTheme(AppThemeStyle.goldSilver);
+    expect(AppIconService.instance.pendingAlias, AppIconService.aliasGold);
+    expect(recordedCalls, isEmpty);
+
+    // Pause applies the queued alias via MethodChannel.
+    final applied = await AppIconService.instance.applyPendingIfNeeded();
+    expect(applied, isTrue);
+    expect(activeOsAlias, AppIconService.aliasGold);
+    expect(AppIconService.instance.pendingAlias, isNull);
+    expect(
+      recordedCalls.map((c) => c.method).toList(),
+      ['getActiveLauncherAlias', 'setLauncherAlias'],
+    );
+
+    // Repeating pause without theme changes makes zero extra native calls.
+    recordedCalls.clear();
+    expect(await AppIconService.instance.applyPendingIfNeeded(), isFalse);
+    AppIconService.instance.queueForTheme(AppThemeStyle.goldSilver);
+    expect(AppIconService.instance.pendingAlias, isNull);
+    expect(await AppIconService.instance.applyPendingIfNeeded(), isFalse);
+    expect(recordedCalls, isEmpty);
+
+    // Fresh startup when OS alias already matches short-circuits without setLauncherAlias.
+    AppIconService.instance.resetForTesting();
+    AppIconService.instance.queueForTheme(AppThemeStyle.goldSilver);
+    expect(await AppIconService.instance.applyPendingIfNeeded(), isFalse);
+    expect(
+      recordedCalls.map((c) => c.method).toList(),
+      ['getActiveLauncherAlias'],
+    );
+  });
+
+  test('GlassTokens gold palettes and Space Grotesk ThemeData validate cleanly',
+      () {
+    expect(GlassTokens.goldLight.style, AppThemeStyle.goldSilver);
+    expect(GlassTokens.goldDark.style, AppThemeStyle.goldSilver);
+    expect(GlassTokens.goldLight.isGoldSilver, isTrue);
+    expect(GlassTokens.goldDark.isGoldSilver, isTrue);
+    expect(GlassTokens.goldLight.isForestGlass, isFalse);
+    expect(GlassTokens.goldLight.isMonochrome, isFalse);
+    expect(
+      GlassTokens.goldLight.appIconAsset,
+      'assets/images/app_icon_gold.png',
+    );
+    expect(
+      GlassTokens.goldDark.appIconAsset,
+      'assets/images/app_icon_gold.png',
+    );
+    expect(GlassTokens.goldChartLight, hasLength(6));
+    expect(GlassTokens.goldChartDark, hasLength(6));
+
+    final lightTheme = AppTheme.themeFor(
+      style: AppThemeStyle.goldSilver,
+      isDark: false,
+    );
+    final darkTheme = AppTheme.themeFor(
+      style: AppThemeStyle.goldSilver,
+      isDark: true,
+    );
+    expect(lightTheme.textTheme.bodyMedium?.fontFamily, contains('SpaceGrotesk'));
+    expect(darkTheme.textTheme.bodyMedium?.fontFamily, contains('SpaceGrotesk'));
+  });
+
+  testWidgets(
+      'SettingsScreen fits all 3 theme tiles at 360px, selects Gold & Silver, and omits sync toggle',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    AppIconService.instance.resetForTesting();
+    addTearDown(AppIconService.instance.resetForTesting);
+
+    PackageInfo.setMockInitialValues(
+      appName: 'H-AssetFlow',
+      packageName: 'com.naim.money_tracker',
+      version: '3.1.4',
+      buildNumber: '14',
+      buildSignature: '',
+    );
+
+    late ThemeProvider themeProvider;
+    late CategoryProvider categoryProvider;
+    late EntryProvider entryProvider;
+    late InvestmentProvider investmentProvider;
+    late WalletProvider walletProvider;
+    late AuthService auth;
+    late CurrencyProvider currencyProvider;
+    late NotificationProvider notifProvider;
+    late AccountProvider accountProvider;
+    late UpdateProvider updateProvider;
+
+    await tester.runAsync(() async {
+      final repo = _InMemoryRepo();
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      auth = AuthService();
+      auth.setOnSecurityChanged(null);
+      await auth.init();
+
+      themeProvider = ThemeProvider();
+      categoryProvider = CategoryProvider();
+      entryProvider = EntryProvider();
+      investmentProvider = InvestmentProvider();
+      walletProvider = WalletProvider();
+      currencyProvider = CurrencyProvider();
+      notifProvider = NotificationProvider();
+      accountProvider = AccountProvider(service: CloudBackupService.disabled());
+      updateProvider = UpdateProvider(currentVersionOverride: '3.1.4');
+
+      await themeProvider.init();
+      await currencyProvider.init();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    });
+
+    addTearDown(() {
+      themeProvider.dispose();
+      categoryProvider.dispose();
+      entryProvider.dispose();
+      investmentProvider.dispose();
+      walletProvider.dispose();
+      currencyProvider.dispose();
+      notifProvider.dispose();
+      accountProvider.dispose();
+      updateProvider.dispose();
+    });
+
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+          ChangeNotifierProvider<CategoryProvider>.value(
+            value: categoryProvider,
+          ),
+          ChangeNotifierProvider<EntryProvider>.value(value: entryProvider),
+          ChangeNotifierProvider<InvestmentProvider>.value(
+            value: investmentProvider,
+          ),
+          ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+          ChangeNotifierProvider<CurrencyProvider>.value(
+            value: currencyProvider,
+          ),
+          ChangeNotifierProvider<NotificationProvider>.value(
+            value: notifProvider,
+          ),
+          ChangeNotifierProvider<AccountProvider>.value(value: accountProvider),
+          ChangeNotifierProvider<UpdateProvider>.value(value: updateProvider),
+        ],
+        child: Consumer<ThemeProvider>(
+          builder: (context, tp, _) => MaterialApp(
+            theme: AppTheme.themeFor(style: tp.themeStyle, isDark: false),
+            darkTheme: AppTheme.themeFor(style: tp.themeStyle, isDark: true),
+            themeMode: tp.themeMode,
+            home: const SettingsScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('theme_style_forest_glass')), findsOneWidget);
+    expect(find.byKey(const Key('theme_style_monochrome')), findsOneWidget);
+    expect(find.byKey(const Key('theme_style_gold_silver')), findsOneWidget);
+    expect(find.text('Forest Glass'), findsOneWidget);
+    expect(find.text('Black & White'), findsOneWidget);
+    expect(find.text('Gold & Silver'), findsOneWidget);
+    expect(find.textContaining('Sync App Icon'), findsNothing);
+    expect(find.textContaining('App Icon'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('theme_style_gold_silver')));
+    await tester.pumpAndSettle();
+
+    expect(themeProvider.themeStyle, AppThemeStyle.goldSilver);
+    expect(AppIconService.instance.pendingAlias, AppIconService.aliasGold);
+    expect(find.textContaining('Gold & Silver ·'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'DashboardScreen, SummaryScreen, and LockScreen render cleanly under Gold & Silver Light and Dark modes',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    late ThemeProvider themeProvider;
+    late CategoryProvider categoryProvider;
+    late EntryProvider entryProvider;
+    late InvestmentProvider investmentProvider;
+    late WalletProvider walletProvider;
+    late AuthService auth;
+    late CurrencyProvider currencyProvider;
+    late NotificationProvider notifProvider;
+    late AccountProvider accountProvider;
+    late UpdateProvider updateProvider;
+
+    await tester.runAsync(() async {
+      final now = DateTime.now();
+      final repo = _InMemoryRepo(
+        entries: [
+          EntryModel(
+            id: '1',
+            title: 'Treasury Yield',
+            amount: 5500,
+            expectedDate: now.add(const Duration(days: 3)),
+            type: 'Bond',
+          ),
+          EntryModel(
+            id: '2',
+            title: 'Overdue Dividend',
+            amount: 1200,
+            expectedDate: now.subtract(const Duration(days: 4)),
+            type: 'FD',
+          ),
+          EntryModel(
+            id: '3',
+            title: 'Settled Bonus',
+            amount: 3000,
+            expectedDate: now.subtract(const Duration(days: 1)),
+            isReceived: true,
+            receivedDate: now.subtract(const Duration(days: 1)),
+            type: 'Savings',
+          ),
+        ],
+        investments: [
+          InvestmentModel(
+            id: 'inv-1',
+            title: 'Sovereign Gold Bond',
+            type: 'Bond',
+            amount: 80000,
+            investedDate: now.subtract(const Duration(days: 30)),
+          ),
+        ],
+        wallets: [
+          WalletModel(
+            id: 'wal-1',
+            title: 'Private Reserve',
+            balance: 24000,
+            type: 'Bank',
+            color: '#9E7422',
+          ),
+        ],
+      );
+      DataStore.init(repo);
+      DataStore.instance.use(repo);
+
+      auth = AuthService();
+      auth.setOnSecurityChanged(null);
+      await auth.init();
+      await auth.setPin('1234');
+      auth.lock();
+
+      themeProvider = ThemeProvider();
+      categoryProvider = CategoryProvider();
+      entryProvider = EntryProvider();
+      investmentProvider = InvestmentProvider();
+      walletProvider = WalletProvider();
+      currencyProvider = CurrencyProvider();
+      notifProvider = NotificationProvider();
+      accountProvider = AccountProvider(service: CloudBackupService.disabled());
+      updateProvider = UpdateProvider(currentVersionOverride: '3.1.4');
+
+      await themeProvider.setThemeStyle(AppThemeStyle.goldSilver);
+      await categoryProvider.loadCategories();
+      await entryProvider.loadAll();
+      await investmentProvider.loadInvestments();
+      await walletProvider.loadWallets();
+      await currencyProvider.init();
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    });
+
+    addTearDown(() {
+      themeProvider.dispose();
+      categoryProvider.dispose();
+      entryProvider.dispose();
+      investmentProvider.dispose();
+      walletProvider.dispose();
+      currencyProvider.dispose();
+      notifProvider.dispose();
+      accountProvider.dispose();
+      updateProvider.dispose();
+    });
+
+    tester.view.physicalSize = const Size(400, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Widget wrapWithMode(Widget child, {required bool isDark}) {
+      return MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
+          ChangeNotifierProvider<CategoryProvider>.value(
+            value: categoryProvider,
+          ),
+          ChangeNotifierProvider<EntryProvider>.value(value: entryProvider),
+          ChangeNotifierProvider<InvestmentProvider>.value(
+            value: investmentProvider,
+          ),
+          ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+          ChangeNotifierProvider<AuthService>.value(value: auth),
+          ChangeNotifierProvider<CurrencyProvider>.value(
+            value: currencyProvider,
+          ),
+          ChangeNotifierProvider<NotificationProvider>.value(
+            value: notifProvider,
+          ),
+          ChangeNotifierProvider<AccountProvider>.value(value: accountProvider),
+          ChangeNotifierProvider<UpdateProvider>.value(value: updateProvider),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.themeFor(
+            style: AppThemeStyle.goldSilver,
+            isDark: isDark,
+          ),
+          home: child,
+        ),
+      );
+    }
+
+    for (final isDark in [false, true]) {
+      await tester.pumpWidget(
+        wrapWithMode(const DashboardScreen(), isDark: isDark),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.text('Total Assets'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        wrapWithMode(const SummaryScreen(), isDark: isDark),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.text('Received'), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        wrapWithMode(LockScreen(onAuthenticated: () {}), isDark: isDark),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+    }
   });
 }

@@ -235,6 +235,34 @@ class _TopToastWidgetState extends State<_TopToastWidget>
       );
     }
 
+    if (g.isGoldSilver) {
+      final Color goldAccent;
+      switch (widget.type) {
+        case AppToastType.success:
+          goldAccent = const Color(0xFFE6C26D);
+          break;
+        case AppToastType.error:
+          goldAccent = const Color(0xFFE38D83);
+          break;
+        case AppToastType.info:
+          goldAccent = const Color(0xFFD8DDE6);
+          break;
+      }
+      final bg = widget.isDark
+          ? const Color(0xFF18140E)
+          : const Color(0xFF19150F);
+      return _ToastPalette(
+        background: bg,
+        border: goldAccent.withValues(alpha: 0.44),
+        text: const Color(0xFFFAF6EB),
+        badgeBg: goldAccent,
+        badgeIcon: const Color(0xFF141006),
+        progressFill: goldAccent,
+        progressTrack: goldAccent.withValues(alpha: 0.2),
+        shadow: const Color(0x55000000),
+      );
+    }
+
     final Color accent;
     switch (widget.type) {
       case AppToastType.success:

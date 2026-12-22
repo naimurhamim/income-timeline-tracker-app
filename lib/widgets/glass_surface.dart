@@ -23,7 +23,7 @@ class GlassBackdrop extends StatelessWidget {
             children: [
               DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: !g.isMinimal && dark
+                  gradient: g.isForestGlass && dark
                       ? const RadialGradient(
                           center: Alignment(0.0, -0.78),
                           radius: 1.05,
@@ -34,18 +34,29 @@ class GlassBackdrop extends StatelessWidget {
                           ],
                           stops: [0.0, 0.42, 1.0],
                         )
-                      : LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            g.bgGradientTop,
-                            g.bg,
-                            g.bgGradientBottom,
-                          ],
-                        ),
+                      : g.isGoldSilver && dark
+                          ? const RadialGradient(
+                              center: Alignment(0.0, -0.76),
+                              radius: 1.08,
+                              colors: [
+                                Color(0xFF211A10),
+                                Color(0xFF0E0C09),
+                                Color(0xFF070605),
+                              ],
+                              stops: [0.0, 0.44, 1.0],
+                            )
+                          : LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                g.bgGradientTop,
+                                g.bg,
+                                g.bgGradientBottom,
+                              ],
+                            ),
                 ),
               ),
-              if (!g.isMinimal) ...[
+              if (g.isForestGlass) ...[
                 Positioned(
                   top: -110,
                   left: -60,
@@ -133,9 +144,9 @@ class GlassContainer extends StatelessWidget {
     final effectiveFill =
         fillColor ?? (elevated ? g.glassFillElevated : g.glassFill);
     final effectiveBorder = borderColor ?? g.glassBorder;
-    final useGradient = !g.isMinimal && blur <= 0 && fillColor == null;
-    final shadowBlur = g.isMinimal ? 10.0 : (blur > 0 ? 18.0 : 12.0);
-    final shadowOffset = g.isMinimal ? 3.0 : (blur > 0 ? 6.0 : 4.0);
+    final useGradient = g.isForestGlass && blur <= 0 && fillColor == null;
+    final shadowBlur = !g.isForestGlass ? 10.0 : (blur > 0 ? 18.0 : 12.0);
+    final shadowOffset = !g.isForestGlass ? 3.0 : (blur > 0 ? 6.0 : 4.0);
 
     final inner = Container(
       decoration: BoxDecoration(
@@ -346,7 +357,7 @@ class AppLogoMark extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: Image.asset(
-        'assets/images/app_icon.png',
+        g.appIconAsset,
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => Icon(
           Icons.account_balance_wallet_rounded,

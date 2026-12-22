@@ -141,10 +141,10 @@ class _HomeShellState extends State<HomeShell> {
   void _openDockAction({required GlobalKey originKey}) {
     final g = context.glass;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final bubbleFill = g.isMinimal
+    final bubbleFill = !g.isForestGlass
         ? g.primary
         : (dark ? AppColors.accentMintLight : g.surface);
-    final bubbleFg = g.isMinimal
+    final bubbleFg = !g.isForestGlass
         ? g.onPrimary
         : (dark ? const Color(0xFF06160C) : g.primary);
     final originRect = rectFromKey(originKey);
@@ -505,10 +505,10 @@ class _InlineDockActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = context.glass;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final fill = g.isMinimal
+    final fill = !g.isForestGlass
         ? g.primary
         : (dark ? AppColors.accentMintLight : g.surface);
-    final fg = g.isMinimal
+    final fg = !g.isForestGlass
         ? g.onPrimary
         : (dark ? const Color(0xFF06160C) : g.primary);
 
@@ -528,14 +528,16 @@ class _InlineDockActionButton extends StatelessWidget {
             border: Border.all(
               color: g.isMinimal
                   ? Colors.white.withValues(alpha: 0.24)
-                  : (dark
-                      ? Colors.white.withValues(alpha: 0.28)
-                      : g.primary.withValues(alpha: 0.24)),
+                  : g.isGoldSilver
+                      ? g.heroInnerBorder
+                      : (dark
+                          ? Colors.white.withValues(alpha: 0.28)
+                          : g.primary.withValues(alpha: 0.24)),
               width: 1.3,
             ),
             boxShadow: [
               BoxShadow(
-                color: g.isMinimal
+                color: !g.isForestGlass
                     ? g.glassShadow
                     : (dark
                         ? AppColors.accentMintLight.withValues(alpha: 0.28)

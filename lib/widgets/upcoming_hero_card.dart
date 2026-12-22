@@ -21,6 +21,7 @@ class UpcomingHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final g = context.glass;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final currency = context.watch<CurrencyProvider>();
@@ -29,6 +30,16 @@ class UpcomingHeroCard extends StatelessWidget {
       symbol: currency.symbol,
       decimalDigits: 0,
     );
+    final heroFg = g.isForestGlass ? Colors.white : g.heroFg;
+    final heroSubFg =
+        g.isForestGlass ? Colors.white.withValues(alpha: 0.9) : g.heroSubFg;
+    final pillBg = g.isForestGlass
+        ? AppColors.accentMintLight.withValues(alpha: 0.18)
+        : g.heroPillBg;
+    final pillBorder = g.isForestGlass
+        ? AppColors.accentMintLight.withValues(alpha: 0.35)
+        : g.heroInnerBorder;
+    final pillFg = g.isForestGlass ? AppColors.accentMintLight : g.heroFg;
 
     return BouncyTap(
       onPressed: onTap,
@@ -36,27 +47,41 @@ class UpcomingHeroCard extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
         padding: const EdgeInsets.all(22),
         decoration: BoxDecoration(
-          gradient: isDark
-              ? const LinearGradient(
+          gradient: !g.isForestGlass
+              ? LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Color(0xFF102A1C),
-                    Color(0xFF0A1811),
+                    g.heroGradientStart,
+                    g.heroGradientMid,
+                    g.heroGradientEnd,
                   ],
                 )
-              : AppColors.lightForestHeroGradient,
+              : (isDark
+                  ? const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF102A1C),
+                        Color(0xFF0A1811),
+                      ],
+                    )
+                  : AppColors.lightForestHeroGradient),
           borderRadius: BorderRadius.circular(AppRadius.xl),
           border: Border.all(
-            color: isDark
-                ? AppColors.accentMintLight.withValues(alpha: 0.28)
-                : Colors.white.withValues(alpha: 0.22),
+            color: !g.isForestGlass
+                ? g.heroInnerBorder
+                : (isDark
+                    ? AppColors.accentMintLight.withValues(alpha: 0.28)
+                    : Colors.white.withValues(alpha: 0.22)),
             width: 1.2,
           ),
           boxShadow: [
             BoxShadow(
-              color: (isDark ? Colors.black : AppColors.deepForest)
-                  .withValues(alpha: 0.28),
+              color: (g.isForestGlass
+                      ? (isDark ? Colors.black : AppColors.deepForest)
+                      : g.heroGradientStart)
+                  .withValues(alpha: 0.26),
               blurRadius: 22,
               offset: const Offset(0, 10),
             ),
@@ -74,25 +99,23 @@ class UpcomingHeroCard extends StatelessWidget {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.accentMintLight.withValues(alpha: 0.18),
+                    color: pillBg,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
-                    border: Border.all(
-                      color: AppColors.accentMintLight.withValues(alpha: 0.35),
-                    ),
+                    border: Border.all(color: pillBorder),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.upcoming_rounded,
-                        color: AppColors.accentMintLight,
+                        color: pillFg,
                         size: 14,
                       ),
-                      SizedBox(width: 4),
+                      const SizedBox(width: 4),
                       Text(
                         'NEXT INCOMING',
                         style: TextStyle(
-                          color: AppColors.accentMintLight,
+                          color: pillFg,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 1.1,
@@ -101,14 +124,14 @@ class UpcomingHeroCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (onMarkReceived != null) _buildActionButton(),
+                if (onMarkReceived != null) _buildActionButton(g, heroFg),
               ],
             ),
             const SizedBox(height: 18),
             Text(
               currencyFormat.format(entry.amount),
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: heroFg,
                 fontSize: 34,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.9,
@@ -118,7 +141,7 @@ class UpcomingHeroCard extends StatelessWidget {
             Text(
               entry.title,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.92),
+                color: heroSubFg,
                 fontSize: 17,
                 fontWeight: FontWeight.w600,
               ),
@@ -129,22 +152,30 @@ class UpcomingHeroCard extends StatelessWidget {
               runSpacing: 8,
               children: [
                 _buildInfoChip(
+                  g: g,
                   icon: Icons.calendar_today_rounded,
                   label: DateFormat('dd MMM yyyy').format(entry.expectedDate),
+                  defaultColor: heroSubFg,
                 ),
                 _buildInfoChip(
+                  g: g,
                   icon: _getStatusIcon(),
                   label: entry.statusText,
-                  color: _getStatusColor(),
+                  color: _getStatusColor(g),
+                  defaultColor: heroSubFg,
                 ),
                 _buildInfoChip(
+                  g: g,
                   icon: Icons.category_rounded,
                   label: entry.type,
+                  defaultColor: heroSubFg,
                 ),
                 if (entry.isRecurring)
                   _buildInfoChip(
+                    g: g,
                     icon: Icons.repeat_rounded,
                     label: _getRecurringLabel(),
+                    defaultColor: heroSubFg,
                   ),
               ],
             ),
@@ -154,7 +185,7 @@ class UpcomingHeroCard extends StatelessWidget {
     );
   }
 
-  Widget _buildActionButton() {
+  Widget _buildActionButton(GlassTokens g, Color heroFg) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -163,26 +194,30 @@ class UpcomingHeroCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.16),
+            color: g.isForestGlass
+                ? Colors.white.withValues(alpha: 0.16)
+                : g.heroPillBg,
             borderRadius: BorderRadius.circular(AppRadius.pill),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.45),
+              color: g.isForestGlass
+                  ? Colors.white.withValues(alpha: 0.45)
+                  : g.heroInnerBorder,
               width: 1.2,
             ),
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 Icons.download_done_rounded,
-                color: Colors.white,
+                color: heroFg,
                 size: 15,
               ),
-              SizedBox(width: 5),
+              const SizedBox(width: 5),
               Text(
                 'Mark Received',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: heroFg,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
@@ -195,15 +230,19 @@ class UpcomingHeroCard extends StatelessWidget {
   }
 
   Widget _buildInfoChip({
+    required GlassTokens g,
     required IconData icon,
     required String label,
+    required Color defaultColor,
     Color? color,
   }) {
-    final chipColor = color ?? Colors.white.withValues(alpha: 0.9);
+    final chipColor = color ?? defaultColor;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.1),
+        color: g.isForestGlass
+            ? Colors.white.withValues(alpha: 0.1)
+            : g.heroPillBg,
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Row(
@@ -230,7 +269,8 @@ class UpcomingHeroCard extends StatelessWidget {
     return Icons.timelapse_rounded;
   }
 
-  Color _getStatusColor() {
+  Color _getStatusColor(GlassTokens g) {
+    if (!g.isForestGlass) return g.heroFg;
     if (entry.isDueToday) return AppColors.warning;
     if (entry.isOverdue) return const Color(0xFFFF8A80);
     return AppColors.accentLime;

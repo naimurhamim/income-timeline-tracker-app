@@ -512,7 +512,7 @@ class EntryDetailScreen extends StatelessWidget {
                         width: double.infinity,
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          gradient: g.isMinimal
+                          gradient: !g.isForestGlass
                               ? LinearGradient(
                                   begin: Alignment.topLeft,
                                   end: Alignment.bottomRight,
@@ -527,8 +527,10 @@ class EntryDetailScreen extends StatelessWidget {
                                   : AppColors.headerGradient),
                           borderRadius: BorderRadius.circular(AppRadius.xl),
                           border: Border.all(
-                            color: Colors.white
-                                .withValues(alpha: isDark ? 0.16 : 0.24),
+                            color: !g.isForestGlass
+                                ? g.heroInnerBorder
+                                : Colors.white
+                                    .withValues(alpha: isDark ? 0.16 : 0.24),
                           ),
                         ),
                         child: Column(
@@ -536,7 +538,9 @@ class EntryDetailScreen extends StatelessWidget {
                             Text(
                               currencyFormat.format(entry.amount),
                               style: AppTheme.font(
-                                color: Colors.white,
+                                color: !g.isForestGlass
+                                    ? g.heroFg
+                                    : Colors.white,
                                 fontSize: 36,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -546,7 +550,9 @@ class EntryDetailScreen extends StatelessWidget {
                               entry.title,
                               textAlign: TextAlign.center,
                               style: AppTheme.font(
-                                color: Colors.white.withValues(alpha: 0.9),
+                                color: !g.isForestGlass
+                                    ? g.heroSubFg
+                                    : Colors.white.withValues(alpha: 0.9),
                                 fontSize: 17,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -606,7 +612,7 @@ class EntryDetailScreen extends StatelessWidget {
       statusText = 'Overdue by ${-entry.daysRemaining} days';
       statusIcon = Icons.warning_rounded;
     } else {
-      statusColor = g.isMinimal ? g.primary : AppColors.info;
+      statusColor = g.isForestGlass ? AppColors.info : g.primary;
       statusText = '${entry.daysRemaining} days remaining';
       statusIcon = Icons.timelapse_rounded;
     }

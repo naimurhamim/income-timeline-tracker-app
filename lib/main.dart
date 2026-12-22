@@ -17,6 +17,7 @@ import 'providers/currency_provider.dart';
 import 'providers/notification_provider.dart';
 import 'screens/home_shell.dart';
 import 'screens/lock_screen.dart';
+import 'services/app_icon_service.dart';
 import 'services/auth_service.dart';
 import 'services/notification_service.dart';
 import 'widgets/glass_surface.dart';
@@ -134,6 +135,7 @@ class _AppInitializerState extends State<AppInitializer>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _pausedAt = DateTime.now();
+      unawaited(AppIconService.instance.applyPendingIfNeeded());
     } else if (state == AppLifecycleState.resumed) {
       final pausedAt = _pausedAt;
       _pausedAt = null;
