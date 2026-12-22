@@ -1058,34 +1058,16 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                     children: [
                       Row(
                         children: [
-                          ChoiceChip(
-                            label: const Text('% Rate & Tax'),
+                          CompactSelectChip(
+                            label: '% Rate & Tax',
                             selected: _useRateMode,
-                            selectedColor: g.primary,
-                            labelStyle: AppTheme.font(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color:
-                                  _useRateMode ? g.onPrimary : g.textPrimary,
-                            ),
-                            showCheckmark: false,
-                            onSelected: (_) =>
-                                setState(() => _useRateMode = true),
+                            onTap: () => setState(() => _useRateMode = true),
                           ),
                           const SizedBox(width: 8),
-                          ChoiceChip(
-                            label: const Text('Fixed Net'),
+                          CompactSelectChip(
+                            label: 'Fixed Net',
                             selected: !_useRateMode,
-                            selectedColor: g.primary,
-                            labelStyle: AppTheme.font(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color:
-                                  !_useRateMode ? g.onPrimary : g.textPrimary,
-                            ),
-                            showCheckmark: false,
-                            onSelected: (_) =>
-                                setState(() => _useRateMode = false),
+                            onTap: () => setState(() => _useRateMode = false),
                           ),
                         ],
                       ),
@@ -1119,22 +1101,12 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                           runSpacing: 6,
                           children: [
                             for (final taxOpt in [0.0, 10.0, 15.0, 20.0])
-                              ChoiceChip(
+                              CompactSelectChip(
                                 key: Key('tax_chip_${taxOpt.toInt()}'),
-                                label: Text('${taxOpt.toInt()}%'),
+                                label: '${taxOpt.toInt()}%',
                                 selected:
                                     (_taxRatePercent - taxOpt).abs() < 0.01,
-                                selectedColor: g.primary,
-                                labelStyle: AppTheme.font(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color:
-                                      (_taxRatePercent - taxOpt).abs() < 0.01
-                                          ? g.onPrimary
-                                          : g.textPrimary,
-                                ),
-                                showCheckmark: false,
-                                onSelected: (_) => setState(
+                                onTap: () => setState(
                                   () => _taxRatePercent = taxOpt,
                                 ),
                               ),
@@ -1170,20 +1142,11 @@ class _AddInvestmentScreenState extends State<AddInvestmentScreen> {
                           children: [
                             for (var i = 0; i < freqLabels.length; i++) ...[
                               if (i > 0) const SizedBox(width: 6),
-                              ChoiceChip(
-                                label: Text(freqLabels[i].$2),
+                              CompactSelectChip(
+                                label: freqLabels[i].$2,
                                 selected:
                                     _returnFrequency == freqLabels[i].$1,
-                                selectedColor: g.primary,
-                                labelStyle: AppTheme.font(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: _returnFrequency == freqLabels[i].$1
-                                      ? g.onPrimary
-                                      : g.textPrimary,
-                                ),
-                                showCheckmark: false,
-                                onSelected: (_) => setState(() {
+                                onTap: () => setState(() {
                                   _returnFrequency = freqLabels[i].$1;
                                   _firstPayoutDate = null;
                                 }),

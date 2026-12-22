@@ -13,6 +13,7 @@ import '../theme/glass_tokens.dart';
 import 'app_animations.dart';
 import 'app_toast.dart';
 import 'calculator_keyboard.dart';
+import 'receipt_form_widgets.dart';
 
 WalletProvider? _maybeReadWalletProvider(BuildContext context) {
   try {
@@ -198,63 +199,21 @@ Future<bool> showMarkReceivedDialog(
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      ChoiceChip(
+                      CompactSelectChip(
                         key: const Key('credit_wallet_default'),
-                        avatar: Icon(
-                          Icons.account_balance_rounded,
-                          size: 14,
-                          color: selectedWalletId == null
-                              ? dialogGlass.onPrimary
-                              : dialogGlass.primary,
-                        ),
-                        label: Text(
-                          existingDefaultBank != null
-                              ? existingDefaultBank.title
-                              : '${WalletModel.defaultBankAccountTitle} (Auto)',
-                          style: AppTheme.font(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: selectedWalletId == null
-                                ? dialogGlass.onPrimary
-                                : dialogGlass.textPrimary,
-                          ),
-                        ),
+                        icon: Icons.account_balance_rounded,
+                        label: existingDefaultBank != null
+                            ? existingDefaultBank.title
+                            : '${WalletModel.defaultBankAccountTitle} (Auto)',
                         selected: selectedWalletId == null,
-                        selectedColor: dialogGlass.primary,
-                        backgroundColor: dialogGlass.surfaceSubtle,
-                        showCheckmark: false,
-                        side: BorderSide(
-                          color: selectedWalletId == null
-                              ? dialogGlass.primary
-                              : dialogGlass.border,
-                        ),
-                        onSelected: (_) =>
-                            setState(() => selectedWalletId = null),
+                        onTap: () => setState(() => selectedWalletId = null),
                       ),
                       for (final w in otherWallets)
-                        ChoiceChip(
+                        CompactSelectChip(
                           key: Key('credit_wallet_${w.id}'),
-                          label: Text(
-                            w.title,
-                            style: AppTheme.font(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: selectedWalletId == w.id
-                                  ? dialogGlass.onPrimary
-                                  : dialogGlass.textPrimary,
-                            ),
-                          ),
+                          label: w.title,
                           selected: selectedWalletId == w.id,
-                          selectedColor: dialogGlass.primary,
-                          backgroundColor: dialogGlass.surfaceSubtle,
-                          showCheckmark: false,
-                          side: BorderSide(
-                            color: selectedWalletId == w.id
-                                ? dialogGlass.primary
-                                : dialogGlass.border,
-                          ),
-                          onSelected: (_) =>
-                              setState(() => selectedWalletId = w.id),
+                          onTap: () => setState(() => selectedWalletId = w.id),
                         ),
                     ],
                   ),

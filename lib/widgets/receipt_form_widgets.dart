@@ -943,3 +943,64 @@ class _ReceiptCustomTypeDialogState extends State<_ReceiptCustomTypeDialog> {
     );
   }
 }
+
+/// Lightweight Material-chip alternative without importing `RawChip`/`Icons.cancel`,
+/// keeping the compiled MaterialIcons font tree-shake subset identical for OTA patches.
+class CompactSelectChip extends StatelessWidget {
+  const CompactSelectChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = context.glass;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? g.primary : g.surfaceSubtle,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(
+              color: selected ? g.primary : g.border,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 14,
+                  color: selected ? g.onPrimary : g.primary,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: AppTheme.font(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? g.onPrimary : g.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

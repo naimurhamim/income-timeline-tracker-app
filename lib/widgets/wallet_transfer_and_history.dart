@@ -13,6 +13,7 @@ import '../theme/glass_tokens.dart';
 import 'app_animations.dart';
 import 'app_toast.dart';
 import 'calculator_keyboard.dart';
+import 'receipt_form_widgets.dart';
 
 /// Opens a centered blurred transfer dialog between any two liquid wallets,
 /// automatically linking any unallocated income deposit from [initialFromWalletId]
@@ -203,24 +204,12 @@ class _WalletTransferDialogState extends State<_WalletTransferDialog> {
                 runSpacing: 6,
                 children: wallets.map((w) {
                   final selected = w.id == _fromId;
-                  return ChoiceChip(
+                  return CompactSelectChip(
                     key: Key('transfer_from_${w.id}'),
-                    label: Text(
-                      '${w.title} (${formatInvestmentAmount(currency, w.balance)})',
-                      style: AppTheme.font(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: selected ? g.onPrimary : g.textPrimary,
-                      ),
-                    ),
+                    label:
+                        '${w.title} (${formatInvestmentAmount(currency, w.balance)})',
                     selected: selected,
-                    selectedColor: g.primary,
-                    backgroundColor: g.surfaceSubtle,
-                    showCheckmark: false,
-                    side: BorderSide(
-                      color: selected ? g.primary : g.border,
-                    ),
-                    onSelected: (_) {
+                    onTap: () {
                       setState(() {
                         _fromId = w.id;
                         _selectedSourceEntryId = null;
@@ -245,24 +234,11 @@ class _WalletTransferDialogState extends State<_WalletTransferDialog> {
                 runSpacing: 6,
                 children: toCandidates.map((w) {
                   final selected = w.id == _toId;
-                  return ChoiceChip(
+                  return CompactSelectChip(
                     key: Key('transfer_to_${w.id}'),
-                    label: Text(
-                      w.title,
-                      style: AppTheme.font(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: selected ? g.onPrimary : g.textPrimary,
-                      ),
-                    ),
+                    label: w.title,
                     selected: selected,
-                    selectedColor: g.primary,
-                    backgroundColor: g.surfaceSubtle,
-                    showCheckmark: false,
-                    side: BorderSide(
-                      color: selected ? g.primary : g.border,
-                    ),
-                    onSelected: (_) => setState(() => _toId = w.id),
+                    onTap: () => setState(() => _toId = w.id),
                   );
                 }).toList(),
               ),
@@ -584,7 +560,7 @@ Future<void> showWalletHistoryDialog(
               Row(
                 children: [
                   Icon(
-                    Icons.access_time_rounded,
+                    Icons.schedule_rounded,
                     size: 14,
                     color: g.textSecondary,
                   ),
